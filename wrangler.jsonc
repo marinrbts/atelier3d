@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "atelier3d",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "assets": {
+    "directory": "./public",
+    "run_worker_first": ["/api/*"]
+  },
+  // La base de données est créée automatiquement au premier déploiement.
+  "d1_databases": [{ "binding": "DB", "database_name": "atelier3d-db" }],
+  "observability": { "enabled": true }
+}

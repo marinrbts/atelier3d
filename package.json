@@ -1,0 +1,13 @@
+{
+  "name": "atelier3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Répartition collaborative des assets 3D d'une équipe de jeu vidéo",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test/api.test.mjs"
+  },
+  "devDependencies": { "wrangler": "^4.168.0" }
+}
