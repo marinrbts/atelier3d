@@ -175,7 +175,26 @@ function toolsTab() {
     await refresh();
   } }, 'Compléter les images manquantes');
 
-  // Code d'équipe
+  // Suppression des images
+  const scopes = {
+    all: ['Toutes les images', () => true],
+    web: ['Images venant d’internet (dont les automatiques)', (a) => !a.image.startsWith('/api/')],
+    imported: ['Images importées depuis un appareil', (a) => a.image.startsWith('/api/')],
+  };
+  const scope = h('select', { 'aria-label': 'Images à supprimer' }, options(Object.entries(scopes).map(([k, [l]]) => [k, l]), 'all'));
+  const clearButton = h('button', { class: 'btn danger', onclick: async () => {
+    if (running) return toast('Arrêtez d’abord la recherche d’images.', 'error');
+    const [label, match] = scopes[scope.value];
+    const count = store.assets.filter((a) => a.image && match(a)).length;
+    if (!count) return toast('Aucune image à supprimer.');
+    if (!await confirmBox('Supprimer des images', `${label} : ${count} image(s) seront retirées des cartes. Cette action est définitive. Les références enregistrées sont conservées.`, 'Supprimer', true)) return;
+    clearButton.disabled = true;
+    const r = await run('images', 'DELETE', { scope: scope.value });
+    if (r) toast(`${r.removed} image(s) supprimée(s)`);
+    clearButton.disabled = false;
+  } }, 'Supprimer');
+
+  // Code d’équipe
   const invite = h('input', { maxlength: 60, autocomplete: 'off' });
   api('admin/settings').then((s) => { invite.value = s.invite; }).catch(() => {});
 
@@ -188,7 +207,9 @@ function toolsTab() {
       ['Nom', 'Catégorie', 'Description', 'Priorité', 'Anglais', 'Statut', 'Responsable'],
       ...store.assets.map((a) => [a.name, category(a.categoryId)?.name, a.description, ['normale', 'moyenne', 'haute'][a.priority], a.queryEn, STATUS[a.status], a.ownerId ? userName(a.ownerId) : ''])]) }, 'Télécharger la liste (CSV)')),
     h('section', { class: 'panel' }, h('h2', null, 'Illustrations'),
-      h('p', { class: 'muted' }, 'Cherche une image libre pour chaque asset qui n’en a pas. Le choix est automatique : remplacez les images inadaptées depuis leur fiche. Gardez cette page ouverte pendant le traitement.'), imgButton, imgStatus),
+      h('p', { class: 'muted' }, 'Cherche une image libre pour chaque asset qui n’en a pas. Le choix est automatique : remplacez les images inadaptées depuis leur fiche. Gardez cette page ouverte pendant le traitement.'), imgButton, imgStatus,
+      h('h2', { style: 'margin-top:22px' }, 'Supprimer des images'),
+      h('div', { class: 'search-row' }, scope, clearButton)),
     h('section', { class: 'panel' }, h('h2', null, 'Accès à l’équipe'),
       h('p', { class: 'muted' }, 'Sans code, toute personne ayant le lien peut consulter et créer un profil. Avec un code, il faut le connaître pour s’inscrire, et le contenu n’est visible qu’une fois connecté.'),
       form('Enregistrer', [field('Code d’équipe (facultatif)', invite)], async () => {

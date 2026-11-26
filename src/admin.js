@@ -99,6 +99,18 @@ async function importAssets(db, me, rows) {
   return { added: newAssets.length, skipped, categories: newCats.length };
 }
 
+/** Retire en une fois les illustrations des cartes. Les références enregistrées ne sont pas touchées. */
+async function clearImages(db, scope) {
+  const filters = { all: 'image IS NOT NULL', web: "image LIKE 'http%'", imported: "image LIKE 'data:%'" };
+  if (!Object.hasOwn(filters, scope)) fail(400, 'Choix inconnu.');
+  const [res] = await db.batch([
+    db.prepare(`UPDATE assets SET image = NULL, image_credit = '', image_v = image_v + 1, updated_at = ?1
+      WHERE ${filters[scope]}`).bind(Date.now()),
+    bump(db),
+  ]);
+  return { removed: res.meta.changes };
+}
+
 async function categoryRoute(db, method, id, body) {
   if (method === 'DELETE') {
     if (await db.prepare('SELECT 1 FROM assets WHERE category_id = ?1 LIMIT 1').bind(id).first()) {
@@ -162,6 +174,8 @@ export async function adminRoute(db, me, method, parts, body) {
     else fail(405, 'Méthode non autorisée.');
   } else if (section === 'import' && method === 'POST') {
     return json(await importAssets(db, me, body.rows));
+  } else if (section === 'images' && method === 'DELETE') {
+    return json(await clearImages(db, body.scope));
   } else if (section === 'categories' && ['POST', 'PATCH', 'DELETE'].includes(method)) {
     await categoryRoute(db, method, rawId ? Number(rawId) : 0, body);
   } else if (section === 'users' && rawId && ['PATCH', 'DELETE'].includes(method)) {
