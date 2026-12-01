@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { toonMaterial } from './toon.js';
 
 const WHITE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
 const MAPS = ['map', 'normalMap', 'specularMap', 'emissiveMap', 'bumpMap', 'alphaMap', 'aoMap', 'displacementMap', 'lightMap', 'envMap', 'roughnessMap', 'metalnessMap'];
@@ -139,6 +140,25 @@ export function mountViewer(container, model) {
   let made = [], wire = false, latest = 0, disposed = false;
   const applyWire = () => { for (const { mesh } of meshes) for (const m of materialsOf(mesh)) m.wireframe = wire; };
 
+  // Matériau affiché : celui du FBX (ou texturé), habillé ou non par le shader ToonLit.
+  let next = new Map(originals.map((m) => [m, m]));
+  let toon = true;
+  const toons = new Map();
+  const lightDirection = sun.position.clone().normalize();
+  function dress(m) {
+    if (!toon) return m;
+    if (!toons.has(m)) toons.set(m, toonMaterial(m, lightDirection));
+    return toons.get(m);
+  }
+  function apply() {
+    for (const { mesh, original } of meshes) {
+      mesh.material = Array.isArray(original) ? original.map((m) => dress(next.get(m))) : dress(next.get(original));
+    }
+    applyWire();
+  }
+  const dropToons = () => { for (const m of toons.values()) m.dispose(); toons.clear(); };
+  apply();
+
   function load(t) {
     if (!cache.has(t.id)) {
       cache.set(t.id, loader.loadAsync(t.url).then((texture) => {
@@ -153,15 +173,16 @@ export function mountViewer(container, model) {
   return {
     recenter,
     wireframe(on) { wire = on; applyWire(); },
+    toon(on) { toon = on; apply(); },
     async setTextures(list) {
       const turn = ++latest;
       const loaded = await Promise.all(list.map(async (t) => ({ ...t, texture: await load(t) })));
       if (disposed || turn !== latest) return { failed: [], noUv: false };
-      const next = new Map(originals.map((m) => [m, textured(m, loaded.filter((t) => t.texture), names)]));
-      for (const { mesh, original } of meshes) mesh.material = Array.isArray(original) ? original.map((m) => next.get(m)) : next.get(original);
+      next = new Map(originals.map((m) => [m, textured(m, loaded.filter((t) => t.texture), names)]));
+      dropToons();
+      apply();
       for (const m of made) m.dispose();
       made = [...next].filter(([a, b]) => a !== b).map(([, b]) => b);
-      applyWire();
       // Libère les textures supprimées.
       for (const [id, pending] of cache) if (!list.some((t) => t.id === id)) { cache.delete(id); pending.then((x) => x?.dispose()); }
       return { failed: loaded.filter((t) => !t.texture).map((t) => t.name), noUv: list.length > 0 && meshes.some((m) => !m.mesh.geometry.attributes.uv) };
@@ -169,6 +190,7 @@ export function mountViewer(container, model) {
     dispose() {
       disposed = true;
       for (const { mesh, original } of meshes) mesh.material = original;
+      dropToons();
       for (const m of made) m.dispose();
       for (const pending of cache.values()) pending.then((x) => x?.dispose());
       renderer.setAnimationLoop(null);

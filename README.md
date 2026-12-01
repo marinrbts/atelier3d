@@ -60,6 +60,8 @@ Le site affiche un aperçu 3D et les infos du modèle ; toute l'équipe connect�
 - Textures : les PNG déposés sous l'aperçu (20 par asset, 25 Mo chacun) sont appliqués au modèle selon leur nom :
   `_BaseColor`, `_Normal` (OpenGL), `_Roughness`, `_Metallic`, `_AO`, `_ORM`, `_Emissive`, `_Opacity`. Sans type reconnu :
   couleur. Avec plusieurs matériaux, mettez le nom du matériau dans le nom du fichier.
+- Shader : l'aperçu reproduit `Custom/ToonLit` (`viewer/toon.js`, valeurs par défaut). Seule la couleur de base est
+  utilisée ; le bouton « Shader ToonLit » revient au rendu standard avec toutes les textures.
 - Visionneuse : three.js, recompilable avec `npm run viewer`.
 
 ## Références visuelles
