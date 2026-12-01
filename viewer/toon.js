@@ -1,11 +1,12 @@
 // Portage WebGL du shader Unity URP « Custom/ToonLit » (valeurs par défaut de ses propriétés).
 // Différences avec Unity : une seule lumière, pas d'ombres projetées, ambiante approchée.
+// La couleur des ombres est assombrie pour l'ambiance de l'aperçu (défaut du shader : 0.6, 0.58, 0.8).
 import * as THREE from 'three';
 
 // Les couleurs d'un matériau Unity sont saisies en sRGB.
 const srgb = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 const SETTINGS = {
-  shadowColor: srgb(0.6, 0.58, 0.8), threshold: 0.5, smooth: 0.03, ambientStrength: 0.25,
+  shadowColor: srgb(0.42, 0.42, 0.52), threshold: 0.5, smooth: 0.03, ambientStrength: 0.25,
   specularTint: srgb(1, 1, 1), specularSize: 0, glossiness: 32,
   rimColor: srgb(1, 1, 1), rimAmount: 0.7, rimStrength: 0,
 };
@@ -37,7 +38,7 @@ void main() {
 const fragmentShader = `
 uniform sampler2D baseMap;
 uniform bool hasMap;
-uniform vec3 baseColor, shadowColor, specularTint, rimColor, lightDirection;
+uniform vec3 baseColor, shadowColor, specularTint, rimColor, lightDirection, lightColor;
 uniform float threshold, smoothness, ambientStrength, specularSize, glossiness, rimAmount, rimStrength;
 varying vec2 vToonUv;
 varying vec3 vToonNormal;
@@ -53,7 +54,7 @@ void main() {
   // Lumière principale
   float NdotL = dot(n, l);
   float lit = smoothstep(threshold - smoothness, threshold + smoothness, NdotL * 0.5 + 0.5);
-  vec3 color = mix(albedo * shadowColor, albedo, lit);
+  vec3 color = mix(albedo * shadowColor, albedo * lightColor, lit);
 
   // Ambiante : approximation du ciel par défaut d'Unity
   float up = dot(n, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) * 0.5 + 0.5;
@@ -74,10 +75,10 @@ void main() {
 }`;
 
 /** Matériau ToonLit reprenant la texture couleur (ou à défaut la couleur) du matériau donné. */
-export function toonMaterial(source, lightDirection) {
+export function toonMaterial(source, lightDirection, lightColor) {
   const map = source.map || null;
   if (map) map.updateMatrix();
-  const values = { ...SETTINGS, smoothness: SETTINGS.smooth, lightDirection, baseMap: map, hasMap: !!map,
+  const values = { ...SETTINGS, smoothness: SETTINGS.smooth, lightDirection, lightColor, baseMap: map, hasMap: !!map,
     uvMatrix: map ? map.matrix : new THREE.Matrix3(),
     baseColor: map || !source.color ? new THREE.Color(0xffffff) : source.color };
   delete values.smooth;

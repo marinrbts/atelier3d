@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { toonMaterial } from './toon.js';
+import { createOutline, createSky } from './effects.js';
 
 const WHITE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
 const MAPS = ['map', 'normalMap', 'specularMap', 'emissiveMap', 'bumpMap', 'alphaMap', 'aoMap', 'displacementMap', 'lightMap', 'envMap', 'roughnessMap', 'metalnessMap'];
@@ -97,16 +98,14 @@ export function mountViewer(container, model) {
   container.append(renderer.domElement);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x55565c, 2.2));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(3, 5, 4);
+  // Soleil jaune venant de la gauche de la vue de départ.
+  const sun = new THREE.DirectionalLight(0xffe2a6, 2.4);
+  sun.position.set(-3, 3.5, 2.5);
   scene.add(sun, model.object);
+  const lightDirection = sun.position.clone().normalize();
 
   const center = model.box.getCenter(new THREE.Vector3());
   const radius = model.box.getSize(new THREE.Vector3()).length() / 2 || 1;
-  const grid = new THREE.GridHelper(radius * 4, 20, 0x8a8f99, 0x4a4e57);
-  grid.position.set(center.x, model.box.min.y, center.z);
-  scene.add(grid);
-
   const camera = new THREE.PerspectiveCamera(40, 1, radius / 100, radius * 100);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -122,14 +121,32 @@ export function mountViewer(container, model) {
     // Distance calculée pour que le modèle tienne aussi sur un écran étroit.
     const half = THREE.MathUtils.degToRad(camera.fov / 2);
     const distance = radius / Math.sin(Math.atan(Math.tan(half) * Math.min(1, camera.aspect))) * 1.1;
-    camera.position.set(1, 0.65, 1.2).setLength(distance).add(center);
+    camera.position.set(1, 0.24, 1.2).setLength(distance).add(center);
     controls.target.copy(center);
     controls.update();
   };
   recenter();
   const observer = new ResizeObserver(resize);
   observer.observe(container);
-  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+  const sky = createSky(lightDirection);
+  const outline = createOutline(renderer);
+  const flat = new THREE.Camera();
+  let lines = true;
+  renderer.setAnimationLoop(() => {
+    controls.update();
+    camera.updateMatrixWorld();
+    sky.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
+    sky.uniforms.cameraWorld.value.copy(camera.matrixWorld);
+    // Le contour est masqué en wireframe pour laisser lire le maillage.
+    const drawLines = lines && !wire;
+    if (drawLines) outline.capture(scene, camera);
+    renderer.autoClear = true;
+    renderer.render(sky.scene, flat);
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(scene, camera);
+    if (drawLines) outline.draw();
+  });
 
   const meshes = [];
   model.object.traverse((o) => { if (o.isMesh) meshes.push({ mesh: o, original: o.material }); });
@@ -144,10 +161,9 @@ export function mountViewer(container, model) {
   let next = new Map(originals.map((m) => [m, m]));
   let toon = true;
   const toons = new Map();
-  const lightDirection = sun.position.clone().normalize();
   function dress(m) {
     if (!toon) return m;
-    if (!toons.has(m)) toons.set(m, toonMaterial(m, lightDirection));
+    if (!toons.has(m)) toons.set(m, toonMaterial(m, lightDirection, sun.color));
     return toons.get(m);
   }
   function apply() {
@@ -174,6 +190,7 @@ export function mountViewer(container, model) {
     recenter,
     wireframe(on) { wire = on; applyWire(); },
     toon(on) { toon = on; apply(); },
+    outline(on) { lines = on; },
     async setTextures(list) {
       const turn = ++latest;
       const loaded = await Promise.all(list.map(async (t) => ({ ...t, texture: await load(t) })));
@@ -196,7 +213,8 @@ export function mountViewer(container, model) {
       renderer.setAnimationLoop(null);
       observer.disconnect();
       controls.dispose();
-      grid.dispose();
+      sky.dispose();
+      outline.dispose();
       model.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
