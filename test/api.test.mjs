@@ -167,6 +167,16 @@ try {
   assert.equal((await client().raw('files/' + f.id)).status, 401);
   assert.equal((await dan('files/' + f.id, 'DELETE')).status, 403);
   assert.equal((await admin('state')).data.assets.find((a) => a.id === 30).fileCount, 1);
+  const img = Buffer.from(png.split(',')[1], 'base64');
+  assert.equal((await send(dan, 30, img, 'bois_BaseColor.png')).status, 403);
+  assert.equal((await send(carl, 30, fbx, 'faux.png')).status, 400);
+  assert.equal((await send(carl, 30, img, 'bois_BaseColor.png')).status, 200);
+  const a30 = (await admin('state')).data.assets.find((a) => a.id === 30);
+  assert.deepEqual([a30.fileCount, a30.textureCount], [1, 1]);
+  const tex = (await carl('assets/30/files')).data.files.find((x) => x.name.endsWith('.png'));
+  assert.equal(tex.stats, null);
+  assert.equal((await carl.raw('files/' + tex.id)).headers.get('content-type'), 'image/png');
+  assert.equal((await carl('files/' + tex.id, 'DELETE')).status, 200);
   assert.equal((await carl('files/' + f.id, 'DELETE')).status, 200);
   assert.equal((await dan.raw('files/' + f.id)).status, 404);
   await send(carl, 30, fbx);

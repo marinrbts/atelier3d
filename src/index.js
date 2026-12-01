@@ -109,7 +109,8 @@ async function state(db, me, known) {
       description, priority, CASE WHEN image LIKE 'data:%' THEN '/api/img/asset/' || id || '?v=' || image_v
       ELSE image END AS image, image_credit AS imageCredit, ref_count AS refCount, reserved_at AS reservedAt,
       completed_at AS completedAt, updated_at AS updatedAt,
-      (SELECT COUNT(*) FROM files WHERE files.asset_id = assets.id) AS fileCount FROM assets ORDER BY id`),
+      (SELECT COUNT(*) FROM files WHERE files.asset_id = assets.id AND files.name LIKE '%.fbx') AS fileCount,
+      (SELECT COUNT(*) FROM files WHERE files.asset_id = assets.id AND files.name LIKE '%.png') AS textureCount FROM assets ORDER BY id`),
     db.prepare(`SELECT id, user_id AS userId, asset_id AS assetId, asset_name AS assetName, type,
       created_at AS createdAt FROM activity ORDER BY id DESC LIMIT 60`),
   ]);

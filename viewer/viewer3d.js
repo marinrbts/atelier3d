@@ -4,7 +4,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 const WHITE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
-const MAPS = ['map', 'normalMap', 'specularMap', 'emissiveMap', 'bumpMap', 'alphaMap', 'aoMap', 'displacementMap', 'lightMap', 'envMap'];
+const MAPS = ['map', 'normalMap', 'specularMap', 'emissiveMap', 'bumpMap', 'alphaMap', 'aoMap', 'displacementMap', 'lightMap', 'envMap', 'roughnessMap', 'metalnessMap'];
 const materialsOf = (o) => [o.material].flat().filter(Boolean);
 
 function release(object) {
@@ -60,6 +60,35 @@ export async function loadFbx(buffer) {
   return { object, box, stats, dispose: () => release(object) };
 }
 
+const plain = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * Matériau texturé à partir de celui du FBX. `list` est triée de la plus récente à la plus ancienne.
+ * Une texture dont le nom contient celui d'un matériau lui est réservée ; les autres valent pour tous.
+ */
+function textured(original, list, names) {
+  const own = plain(original.name || '');
+  const mine = list.filter((t) => own.length > 2 && plain(t.name).includes(own));
+  const shared = list.filter((t) => !names.some((n) => plain(t.name).includes(n)));
+  const pick = (role) => (mine.find((t) => t.role === role) || shared.find((t) => t.role === role))?.texture;
+  const maps = Object.fromEntries(['map', 'normalMap', 'orm', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap']
+    .map((role) => [role, pick(role)]));
+  if (!Object.values(maps).some(Boolean)) return original;
+  const m = new THREE.MeshStandardMaterial({ name: original.name, side: original.side, vertexColors: original.vertexColors,
+    color: original.color, map: original.map, normalMap: original.normalMap, transparent: original.transparent,
+    opacity: original.opacity, roughness: 0.75, metalness: 0 });
+  if (maps.map) { m.map = maps.map; m.color = new THREE.Color(0xffffff); }
+  if (maps.normalMap) m.normalMap = maps.normalMap;
+  const rough = maps.roughnessMap || maps.orm, metal = maps.metalnessMap || maps.orm, ao = maps.aoMap || maps.orm;
+  if (rough) { m.roughnessMap = rough; m.roughness = 1; }
+  // Sans environnement à refléter, un métal pur paraîtrait noir : l'effet est atténué.
+  if (metal) { m.metalnessMap = metal; m.metalness = 0.6; }
+  if (ao) m.aoMap = ao;
+  if (maps.emissiveMap) { m.emissiveMap = maps.emissiveMap; m.emissive = new THREE.Color(0xffffff); }
+  if (maps.alphaMap) { m.alphaMap = maps.alphaMap; m.transparent = true; m.alphaTest = 0.05; }
+  return m;
+}
+
 export function mountViewer(container, model) {
   if (model.box.isEmpty()) { model.dispose(); throw new Error('Ce fichier ne contient aucun maillage.'); }
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -101,10 +130,47 @@ export function mountViewer(container, model) {
   observer.observe(container);
   renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
+  const meshes = [];
+  model.object.traverse((o) => { if (o.isMesh) meshes.push({ mesh: o, original: o.material }); });
+  const originals = [...new Set(meshes.flatMap((m) => [m.original].flat()))];
+  const names = originals.map((m) => plain(m.name || '')).filter((n) => n.length > 2);
+  const loader = new THREE.TextureLoader();
+  const cache = new Map();
+  let made = [], wire = false, latest = 0, disposed = false;
+  const applyWire = () => { for (const { mesh } of meshes) for (const m of materialsOf(mesh)) m.wireframe = wire; };
+
+  function load(t) {
+    if (!cache.has(t.id)) {
+      cache.set(t.id, loader.loadAsync(t.url).then((texture) => {
+        if (t.role === 'map' || t.role === 'emissiveMap') texture.colorSpace = THREE.SRGBColorSpace;
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        return texture;
+      }).catch(() => { cache.delete(t.id); return null; }));
+    }
+    return cache.get(t.id);
+  }
+
   return {
     recenter,
-    wireframe(on) { model.object.traverse((o) => { for (const m of materialsOf(o)) m.wireframe = on; }); },
+    wireframe(on) { wire = on; applyWire(); },
+    async setTextures(list) {
+      const turn = ++latest;
+      const loaded = await Promise.all(list.map(async (t) => ({ ...t, texture: await load(t) })));
+      if (disposed || turn !== latest) return { failed: [], noUv: false };
+      const next = new Map(originals.map((m) => [m, textured(m, loaded.filter((t) => t.texture), names)]));
+      for (const { mesh, original } of meshes) mesh.material = Array.isArray(original) ? original.map((m) => next.get(m)) : next.get(original);
+      for (const m of made) m.dispose();
+      made = [...next].filter(([a, b]) => a !== b).map(([, b]) => b);
+      applyWire();
+      // Libère les textures supprimées.
+      for (const [id, pending] of cache) if (!list.some((t) => t.id === id)) { cache.delete(id); pending.then((x) => x?.dispose()); }
+      return { failed: loaded.filter((t) => !t.texture).map((t) => t.name), noUv: list.length > 0 && meshes.some((m) => !m.mesh.geometry.attributes.uv) };
+    },
     dispose() {
+      disposed = true;
+      for (const { mesh, original } of meshes) mesh.material = original;
+      for (const m of made) m.dispose();
+      for (const pending of cache.values()) pending.then((x) => x?.dispose());
       renderer.setAnimationLoop(null);
       observer.disconnect();
       controls.dispose();

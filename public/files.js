@@ -1,4 +1,4 @@
-// Dépôt et aperçu 3D des fichiers FBX d'un asset.
+// Dépôt et aperçu 3D des fichiers FBX d'un asset, avec ses textures PNG.
 import { api, h, toast, confirmBox, field, ago, fill } from './ui.js';
 
 const MAX_FILE = 25 * 1024 * 1024;
@@ -7,6 +7,28 @@ const viewer3d = () => import('./vendor/viewer3d.js');
 
 const nb = (n) => n.toLocaleString('fr', { maximumFractionDigits: 2 });
 const weight = (b) => (b < 1048576 ? nb(Math.max(1, Math.round(b / 1024))) + ' Ko' : nb(b / 1048576) + ' Mo');
+
+// Type de texture déduit du nom, en partant de la fin : « Caisse_Metal_Normal.png » → relief.
+const ROLES = [
+  ['normalMap', 'Normal', ['normal', 'normals', 'nrm', 'nor', 'normalmap', 'normalgl'], 'n'],
+  ['orm', 'ORM (occlusion, rugosité, métal)', ['orm', 'arm']],
+  ['roughnessMap', 'Rugosité', ['roughness', 'rough', 'rgh'], 'r'],
+  ['metalnessMap', 'Métal', ['metallic', 'metalness', 'metal', 'met'], 'm'],
+  ['aoMap', 'Occlusion (AO)', ['ao', 'occlusion', 'ambientocclusion']],
+  ['emissiveMap', 'Émission', ['emissive', 'emission', 'emit'], 'e'],
+  ['alphaMap', 'Opacité', ['opacity', 'alpha']],
+  ['map', 'Couleur', ['basecolor', 'albedo', 'diffuse', 'color', 'colour', 'col', 'diff', 'base', 'bc'], 'd'],
+];
+
+export function textureRole(name) {
+  const words = name.replace(/\.png$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  // « BaseColor » est séparé en deux mots par la majuscule : reconnu par « color ».
+  for (let i = words.length - 1; i >= 0; i--) {
+    const found = ROLES.find(([, , list, letter]) => list.includes(words[i]) || (i === words.length - 1 && i > 0 && words[i] === letter));
+    if (found) return { role: found[0], label: found[1] };
+  }
+  return { role: 'map', label: 'Couleur (par défaut)' };
+}
 
 function details(s) {
   if (!s) return h('p', { class: 'muted' }, 'Infos 3D non disponibles pour ce fichier.');
@@ -28,8 +50,25 @@ export function filePanel(ctx) {
   const stage = h('div', { class: 'stage', hidden: true });
   const bar = h('div', { class: 'actions' });
   const list = h('ul', { class: 'list' });
-  const el = h('section', { class: 'panel' }, title, upload, stage, bar, list);
-  let files = [], current = null, view = null, run = 0, busy = false;
+  const textureStatus = h('p', { class: 'muted', role: 'status' });
+  const textureDrop = h('div');
+  const textureGrid = h('div', { class: 'ref-grid' });
+  const textureTitle = h('h3', null, 'Textures (PNG)');
+  const textureBox = h('div', { class: 'textures' }, textureTitle, textureDrop, textureStatus, textureGrid);
+  const el = h('section', { class: 'panel' }, title, upload, stage, bar, textureBox, list);
+  let files = [], textures = [], current = null, view = null, run = 0, busy = false;
+
+  // Applique les textures de l'asset au modèle affiché (la plus récente de chaque type l'emporte).
+  async function paint() {
+    if (!view) return;
+    const target = view;
+    try {
+      const { failed, noUv } = await target.setTextures(textures.map((t) => ({ id: t.id, name: t.name, url: '/api/files/' + t.id, role: textureRole(t.name).role })));
+      if (target !== view) return;
+      textureStatus.textContent = noUv ? 'Ce modèle n’a pas d’UV : les textures ne peuvent pas s’afficher correctement.'
+        : failed.length ? `Texture illisible pour le moment : ${failed.join(', ')}` : '';
+    } catch (e) { toast('Textures non appliquées : ' + e.message, 'error'); }
+  }
 
   function closeView() { run++; view?.dispose(); view = null; current = null; stage.hidden = true; stage.replaceChildren(); bar.replaceChildren(); }
 
@@ -48,6 +87,7 @@ export function filePanel(ctx) {
       if (mine !== run || !el.isConnected) return model.dispose();
       stage.replaceChildren();
       view = mountViewer(stage, model);
+      paint();
       const wire = h('button', { class: 'chip', 'aria-pressed': 'false', onclick: () => {
         const on = wire.getAttribute('aria-pressed') !== 'true';
         wire.setAttribute('aria-pressed', String(on));
@@ -61,7 +101,6 @@ export function filePanel(ctx) {
   }
 
   function fileRow(f) {
-    const me = ctx.me();
     return h('li', { class: 'file' + (f.id === current ? ' open' : '') },
       h('div', null, h('strong', null, f.name),
         h('small', { class: 'muted' }, `${weight(f.size)} · ${ctx.userName(f.userId)} · ${ago(f.createdAt)}`),
@@ -70,14 +109,23 @@ export function filePanel(ctx) {
       h('div', { class: 'actions' },
         h('button', { class: 'btn small', onclick: () => show(f) }, 'Aperçu'),
         h('a', { class: 'btn small', href: '/api/files/' + f.id, download: f.name }, 'Télécharger'),
-        (f.userId === me.id || me.role === 'admin') && h('button', { class: 'link danger', onclick: async () => {
-          if (!await confirmBox('Supprimer le fichier', `« ${f.name} » sera supprimé définitivement.`, 'Supprimer', true)) return;
-          try { await api('files/' + f.id, { method: 'DELETE' }); toast('Fichier supprimé'); await ctx.refresh(); await load(); }
-          catch (e) { toast(e.message, 'error'); }
-        } }, 'Supprimer')));
+        canRemove(f) && h('button', { class: 'link danger', onclick: () => remove(f) }, 'Supprimer')));
+  }
+
+  function textureCard(t) {
+    const url = '/api/files/' + t.id;
+    return h('article', { class: 'ref-card' },
+      h('a', { class: 'ref-img checker', href: url, download: t.name, title: 'Télécharger' }, h('img', { src: url, alt: t.name, loading: 'lazy' })),
+      h('div', { class: 'ref-body' }, h('strong', null, t.name),
+        h('small', null, textureRole(t.name).label),
+        h('small', { class: 'muted' }, `${weight(t.size)} · ${ctx.userName(t.userId)} · ${ago(t.createdAt)}`),
+        h('div', { class: 'actions' }, h('a', { class: 'link', href: url, download: t.name }, 'Télécharger'),
+          canRemove(t) && h('button', { class: 'link danger', onclick: () => remove(t) }, 'Supprimer'))));
   }
 
   function render() {
+    fill(textureGrid, textures.length ? textures.map(textureCard) : h('p', { class: 'muted' }, 'Aucune texture pour l’instant.'));
+    textureTitle.textContent = `Textures (PNG)${textures.length ? ` · ${textures.length}` : ''}`;
     const open = new Set([...list.children].filter((li) => li.querySelector('details[open]')).map((li) => li.dataset.id));
     fill(list, files.map((f) => {
       const li = fileRow(f);
@@ -86,6 +134,23 @@ export function filePanel(ctx) {
       return li;
     }));
   }
+
+  async function post(file, extra = {}) {
+    const params = new URLSearchParams({ name: file.name.slice(-160), ...extra });
+    const res = await fetch(`/api/assets/${id}/files?${params}`, { method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' }, body: file })
+      .catch(() => { throw new Error('Connexion impossible. Vérifiez votre réseau.'); });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Erreur ${res.status}`);
+    return data;
+  }
+
+  async function remove(f) {
+    if (!await confirmBox('Supprimer le fichier', `« ${f.name} » sera supprimé définitivement.`, 'Supprimer', true)) return;
+    try { await api('files/' + f.id, { method: 'DELETE' }); toast('Fichier supprimé'); await ctx.refresh(); await load(); }
+    catch (e) { toast(e.message, 'error'); }
+  }
+  const canRemove = (f) => f.userId === ctx.me().id || ctx.me().role === 'admin';
 
   async function send(file, note) {
     if (!/\.fbx$/i.test(file.name)) throw new Error('Choisissez un fichier .fbx.');
@@ -99,12 +164,7 @@ export function filePanel(ctx) {
     } catch {
       if (!await confirmBox('Aperçu impossible', 'Le site n’arrive pas à lire ce FBX. Le déposer quand même ?', 'Déposer')) return false;
     }
-    const params = new URLSearchParams({ name: file.name.slice(-160), note, ...(stats && { stats: JSON.stringify(stats) }) });
-    const res = await fetch(`/api/assets/${id}/files?${params}`, { method: 'POST',
-      headers: { 'content-type': 'application/octet-stream' }, body: file })
-      .catch(() => { throw new Error('Connexion impossible. Vérifiez votre réseau.'); });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Erreur ${res.status}`);
+    const data = await post(file, { note, ...(stats && { stats: JSON.stringify(stats) }) });
     toast('Fichier déposé');
     await ctx.refresh();
     await load();
@@ -115,27 +175,52 @@ export function filePanel(ctx) {
 
   const note = h('textarea', { maxlength: 500, rows: 2, placeholder: 'Version, échelle, textures, remarques…' });
   const status = h('p', { class: 'muted', role: 'status' });
-  const input = h('input', { type: 'file', accept: '.fbx', hidden: true, onchange: () => handle(input.files) });
-  const drop = h('button', { type: 'button', class: 'drop', onclick: () => input.click() },
-    h('strong', null, 'Glissez votre fichier .fbx ici'), h('span', null, 'ou cliquez pour le choisir (25 Mo maximum)'));
+  const picker = (accept, multiple) => {
+    const input = h('input', { type: 'file', accept, multiple, hidden: true, onchange: async () => { await handle([...input.files]); input.value = ''; } });
+    return input;
+  };
+  const input = picker('.fbx', false), textureInput = picker('.png', true);
+  const zone = (target, label, hint) => h('button', { type: 'button', class: 'drop', onclick: () => target.click() },
+    h('strong', null, label), h('span', null, hint));
+  const drop = zone(input, 'Glissez votre fichier .fbx ici', 'ou cliquez pour le choisir (25 Mo maximum)');
+  const textureZone = zone(textureInput, 'Glissez vos textures .png ici',
+    'Plusieurs à la fois. Nommez-les par type : _BaseColor, _Normal, _Roughness, _Metallic, _AO, _Emissive, _Opacity');
+
+  /** Dépose les fichiers choisis : les PNG sont des textures, un FBX est une version du modèle. */
   async function handle(selected) {
-    const file = selected?.[0];
-    if (!file || busy) return;
-    busy = drop.disabled = true;
-    status.textContent = `Envoi de ${file.name}…`;
-    try { if (await send(file, note.value)) note.value = ''; } catch (e) { toast(e.message, 'error'); }
-    busy = drop.disabled = false;
-    status.textContent = '';
-    input.value = '';
+    if (!selected?.length || busy) return;
+    busy = drop.disabled = textureZone.disabled = true;
+    const pngs = selected.filter((f) => /\.png$/i.test(f.name));
+    let added = 0;
+    for (const file of pngs) {
+      textureStatus.textContent = `Envoi de ${file.name}…`;
+      try {
+        if (file.size > MAX_FILE) throw new Error(`trop lourd (${weight(file.size)}) : 25 Mo maximum.`);
+        await post(file);
+        added++;
+      } catch (e) { toast(`${file.name} : ${e.message}`, 'error'); }
+    }
+    textureStatus.textContent = '';
+    if (added) { toast(added > 1 ? `${added} textures déposées` : 'Texture déposée'); await ctx.refresh(); await load(); }
+    for (const file of selected.filter((f) => !pngs.includes(f)).slice(0, 1)) {
+      status.textContent = `Envoi de ${file.name}…`;
+      try { if (await send(file, note.value)) note.value = ''; } catch (e) { toast(e.message, 'error'); }
+      status.textContent = '';
+    }
+    busy = drop.disabled = textureZone.disabled = false;
   }
   // Toute la section accepte le dépôt, pour qu'un fichier lâché à côté n'ouvre pas une autre page.
   const canUpload = () => ctx.me() && (ctx.me().role === 'admin' || ctx.asset()?.ownerId === ctx.me().id);
-  el.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.toggle('over', canUpload()); });
-  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) drop.classList.remove('over'); });
+  el.addEventListener('dragover', (e) => { e.preventDefault();
+    const over = e.target.closest?.('.textures') ? textureZone : drop;
+    for (const z of [drop, textureZone]) z.classList.toggle('over', z === over && canUpload());
+  });
+  const clearOver = () => { for (const z of [drop, textureZone]) z.classList.remove('over'); };
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) clearOver(); });
   el.addEventListener('drop', (e) => {
     e.preventDefault();
-    drop.classList.remove('over');
-    if (canUpload()) handle(e.dataTransfer.files);
+    clearOver();
+    if (canUpload()) handle([...e.dataTransfer.files]);
   });
   const dropZone = [field('Note à joindre (facultatif)', note), drop, input, status];
   let shownUpload = null;
@@ -146,13 +231,20 @@ export function filePanel(ctx) {
     if (mode !== shownUpload) {
       shownUpload = mode;
       fill(upload, mode === 'edit' ? dropZone
-        : h('p', { class: 'muted' }, mode === 'guest' ? 'Connectez-vous pour voir les fichiers.' : 'Réservez cet asset pour y déposer un FBX.'));
+        : h('p', { class: 'muted' }, mode === 'guest' ? 'Connectez-vous pour voir les fichiers.' : 'Réservez cet asset pour y déposer un FBX et des textures.'));
+      fill(textureDrop, mode === 'edit' && [textureZone, textureInput]);
+      textureBox.hidden = mode === 'guest';
     }
-    if (!me) { files = []; closeView(); render(); return; }
-    try { files = (await api(`assets/${id}/files`)).files; } catch (e) { toast(e.message, 'error'); return; }
+    if (!me) { files = []; textures = []; closeView(); render(); return; }
+    let all;
+    try { all = (await api(`assets/${id}/files`)).files; } catch (e) { toast(e.message, 'error'); return; }
+    const before = textures.map((t) => t.id).join();
+    textures = all.filter((f) => /\.png$/i.test(f.name));
+    files = all.filter((f) => !textures.includes(f));
     title.textContent = `Modèle 3D (FBX)${files.length ? ` · ${files.length}` : ''}`;
     if (current && !files.some((f) => f.id === current)) closeView();
     render();
+    if (before !== textures.map((t) => t.id).join()) paint();
     // La version la plus récente s'affiche automatiquement.
     if (!current && files.length) show(files[0]);
   }

@@ -57,7 +57,9 @@ Le site affiche un aperçu 3D et les infos du modèle ; toute l'équipe connect�
 
 - Stockage : Cloudflare KV, inclus dans l'offre gratuite. 25 Mo par fichier, 10 fichiers par asset,
   950 Mo au total, 1 000 écritures par jour. Les fichiers déposés ne sont pas dans la sauvegarde D1.
-- Textures : seules les textures intégrées au FBX s'affichent (Blender : « Path Mode : Copy » + « Embed Textures »).
+- Textures : les PNG déposés sous l'aperçu (20 par asset, 25 Mo chacun) sont appliqués au modèle selon leur nom :
+  `_BaseColor`, `_Normal` (OpenGL), `_Roughness`, `_Metallic`, `_AO`, `_ORM`, `_Emissive`, `_Opacity`. Sans type reconnu :
+  couleur. Avec plusieurs matériaux, mettez le nom du matériau dans le nom du fichier.
 - Visionneuse : three.js, recompilable avec `npm run viewer`.
 
 ## Références visuelles

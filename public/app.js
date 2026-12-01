@@ -174,7 +174,7 @@ function progress(list) {
 }
 
 const VERBS = { reserve: 'a réservé', release: 'a libéré', complete: 'a terminé', reopen: 'a repris', create: 'a ajouté',
-  delete: 'a supprimé', admin_release: 'a libéré', admin_status: 'a changé le statut de', import: 'a importé', join: 'a rejoint l’équipe', upload: 'a déposé un FBX sur' };
+  delete: 'a supprimé', admin_release: 'a libéré', admin_status: 'a changé le statut de', import: 'a importé', join: 'a rejoint l’équipe', upload: 'a déposé un FBX sur', upload_texture: 'a déposé une texture sur' };
 
 function dashboardView() {
   const el = h('div');
@@ -317,7 +317,7 @@ function assetView(id) {
       el.append(files.el);
     }
     // Rechargé si un fichier change ou si les droits de dépôt changent.
-    const filesKey = `${a.fileCount}:${a.ownerId}:${store.me?.id}`;
+    const filesKey = `${a.fileCount}:${a.textureCount}:${a.ownerId}:${store.me?.id}`;
     if (seenFiles !== filesKey) files.reload();
     seenFiles = filesKey;
     if (!panel) {

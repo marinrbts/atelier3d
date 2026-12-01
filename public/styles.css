@@ -169,6 +169,10 @@ td .actions, td.actions { margin: 0; }
 .stage { position: relative; height: min(62dvh, 520px); margin-top: 14px; border-radius: 12px; overflow: hidden; background: #2b2e35; }
 .stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .stage-msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: #fff; }
+.textures { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+.textures h3 { margin-bottom: 10px; }
+.ref-img.checker { cursor: pointer; background: repeating-conic-gradient(#8884 0 25%, #0000 0 50%) 0 0 / 18px 18px; }
+.ref-img.checker img { object-fit: contain; }
 .list li.file { align-items: flex-start; }
 .file.open strong { color: var(--accent); }
 .file .description { margin: 4px 0; }
