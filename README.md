@@ -50,6 +50,16 @@ nom du projet `atelier3d`. Si la base n'est pas créée automatiquement, créez 
 **Réservations** : une requête unique `UPDATE ... WHERE status = 'disponible'`. Si deux personnes
 cliquent ensemble, une seule modification réussit ; l'autre reçoit « Trop tard ».
 
+## Fichiers FBX
+
+Dans la fiche d'un asset, la personne inscrite (ou un administrateur) dépose un fichier `.fbx` avec une note.
+Le site affiche un aperçu 3D et les infos du modèle ; toute l'équipe connectée peut le télécharger.
+
+- Stockage : Cloudflare KV, inclus dans l'offre gratuite. 25 Mo par fichier, 10 fichiers par asset,
+  950 Mo au total, 1 000 écritures par jour. Les fichiers déposés ne sont pas dans la sauvegarde D1.
+- Textures : seules les textures intégrées au FBX s'affichent (Blender : « Path Mode : Copy » + « Embed Textures »).
+- Visionneuse : three.js, recompilable avec `npm run viewer`.
+
 ## Références visuelles
 
 | Onglet | Sources affichées dans le site | Clé |

@@ -162,6 +162,20 @@ td .actions, td.actions { margin: 0; }
 .toast { background: var(--text); color: var(--surface); padding: 11px 17px; border-radius: 10px; box-shadow: 0 6px 24px #0004; max-width: 420px; }
 .toast.error { background: var(--danger); }
 
+.drop { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; font: inherit; color: var(--text); background: var(--soft); border: 2px dashed var(--muted); border-radius: 12px; padding: 22px 14px; cursor: pointer; }
+.drop span { color: var(--muted); font-size: .85rem; }
+.drop:hover, .drop.over { border-color: var(--accent); }
+.drop:disabled { opacity: .5; cursor: progress; }
+.stage { position: relative; height: min(62dvh, 520px); margin-top: 14px; border-radius: 12px; overflow: hidden; background: #2b2e35; }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.stage-msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: #fff; }
+.list li.file { align-items: flex-start; }
+.file.open strong { color: var(--accent); }
+.file .description { margin: 4px 0; }
+.file summary { font-size: .85rem; font-weight: 550; }
+.file dl { font-size: .86rem; margin: 0; }
+.file details[open] summary { margin-bottom: 8px; }
+
 @media (max-width: 760px) {
   header { flex-wrap: wrap; gap: 6px 12px; padding: 8px 16px; }
   nav { order: 3; flex-basis: 100%; }

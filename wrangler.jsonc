@@ -9,5 +9,7 @@
   },
   // La base de données est créée automatiquement au premier déploiement.
   "d1_databases": [{ "binding": "DB", "database_name": "atelier3d-db" }],
+  // Stockage des fichiers FBX (offre gratuite), créé automatiquement au déploiement.
+  "kv_namespaces": [{ "binding": "FILES" }],
   "observability": { "enabled": true }
 }

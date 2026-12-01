@@ -3,6 +3,7 @@ import { addRef, assetAction, deleteRef, listRefs, setCover } from './assets.js'
 import { currentUser, login, logout, register, updateProfile } from './auth.js';
 import { ensureSchema } from './db.js';
 import { linkPreview, proxy } from './external.js';
+import { addFile, deleteFile, getFile, listFiles, purgeFiles } from './files.js';
 import { fail, HttpError, json } from './util.js';
 
 export default {
@@ -10,7 +11,7 @@ export default {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Introuvable', { status: 404 });
     try {
-      return await route(req, env.DB, url);
+      return await route(req, env, url);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
       console.error(e);
@@ -21,10 +22,14 @@ export default {
   },
 };
 
-async function readBody(req) {
-  // Exiger du JSON et la même origine bloque les requêtes forgées depuis d'autres sites.
+function checkOrigin(req) {
   const origin = req.headers.get('origin');
   if (origin && new URL(origin).host !== new URL(req.url).host) fail(403, 'Origine refusée.');
+}
+
+async function readBody(req) {
+  // Exiger du JSON et la même origine bloque les requêtes forgées depuis d'autres sites.
+  checkOrigin(req);
   if (!(req.headers.get('content-type') || '').startsWith('application/json')) fail(415, 'JSON attendu.');
   const raw = await req.text();
   if (raw.length > 1_500_000) fail(413, 'Envoi trop volumineux.');
@@ -35,13 +40,20 @@ async function readBody(req) {
   return fail(400, 'Requête illisible.');
 }
 
-async function route(req, db, url) {
+async function route(req, env, url) {
+  const db = env.DB;
   if (!db) fail(500, 'Base de données non configurée (liaison « DB » manquante).');
   await ensureSchema(db);
   const method = req.method;
   const parts = url.pathname.slice(5).split('/').filter(Boolean);
   const [head, id, sub] = parts;
-  const body = method === 'GET' ? {} : await readBody(req);
+  // L'envoi d'un FBX est le seul corps binaire : il est lu plus loin, après contrôle des droits.
+  const upload = method === 'POST' && head === 'assets' && sub === 'files';
+  if (upload) {
+    checkOrigin(req);
+    if (req.headers.get('content-type') !== 'application/octet-stream') fail(415, 'Fichier attendu.');
+  }
+  const body = method === 'GET' || upload ? {} : await readBody(req);
 
   if (method === 'POST' && head === 'register') return register(req, db, body);
   if (method === 'POST' && head === 'login') return login(req, db, body);
@@ -59,14 +71,19 @@ async function route(req, db, url) {
     const assetId = Number(id);
     if (method === 'POST' && sub === 'action') return assetAction(db, me, assetId, body.action);
     if (method === 'POST' && sub === 'image') return setCover(db, me, assetId, body);
+    if (method === 'GET' && sub === 'files') return listFiles(db, assetId);
+    if (upload) return addFile(req, env, me, assetId, url.searchParams);
     if (method === 'GET' && sub === 'refs') return listRefs(db, assetId);
     if (method === 'POST' && sub === 'refs') return addRef(db, me, assetId, body);
   }
   if (method === 'DELETE' && head === 'refs' && id) return deleteRef(db, me, id);
+  if (method === 'GET' && head === 'files' && id) return getFile(env, id);
+  if (method === 'DELETE' && head === 'files' && id) return deleteFile(env, me, id);
   if (method === 'GET' && head === 'proxy') return proxy(url.searchParams.get('u'));
   if (method === 'GET' && head === 'link-preview') return linkPreview(url.searchParams.get('u'));
   if (head === 'admin') {
     if (me.role !== 'admin') fail(403, 'Réservé aux administrateurs.');
+    if (method === 'DELETE' && id === 'assets' && sub) await purgeFiles(env, Number(sub));
     return adminRoute(db, me, method, parts.slice(1), body);
   }
   return fail(404, 'Route inconnue.');
@@ -91,7 +108,8 @@ async function state(db, me, known) {
     db.prepare(`SELECT id, name, query_en AS queryEn, category_id AS categoryId, status, owner_id AS ownerId,
       description, priority, CASE WHEN image LIKE 'data:%' THEN '/api/img/asset/' || id || '?v=' || image_v
       ELSE image END AS image, image_credit AS imageCredit, ref_count AS refCount, reserved_at AS reservedAt,
-      completed_at AS completedAt, updated_at AS updatedAt FROM assets ORDER BY id`),
+      completed_at AS completedAt, updated_at AS updatedAt,
+      (SELECT COUNT(*) FROM files WHERE files.asset_id = assets.id) AS fileCount FROM assets ORDER BY id`),
     db.prepare(`SELECT id, user_id AS userId, asset_id AS assetId, asset_name AS assetName, type,
       created_at AS createdAt FROM activity ORDER BY id DESC LIMIT 60`),
   ]);

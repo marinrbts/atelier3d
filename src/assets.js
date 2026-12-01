@@ -46,9 +46,9 @@ export async function assetAction(db, me, assetId, action) {
   return fail(409, 'Action impossible : l’asset a changé ou ne vous appartient pas.');
 }
 
-const canEditAsset = (me, a) => me.role === 'admin' || a.owner_id === me.id;
+export const canEditAsset = (me, a) => me.role === 'admin' || a.owner_id === me.id;
 
-async function findAsset(db, id) {
+export async function findAsset(db, id) {
   return (await db.prepare('SELECT id, owner_id FROM assets WHERE id = ?1').bind(id).first())
     || fail(404, 'Cet asset n’existe plus.');
 }

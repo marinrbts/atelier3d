@@ -28,11 +28,19 @@ const TABLES = [
      type TEXT NOT NULL, created_at INTEGER NOT NULL)`,
 ];
 
+// Ajoutées après la première version : créées aussi sur une base déjà en service.
+const UPGRADES = [
+  `CREATE TABLE IF NOT EXISTS files (
+     id TEXT PRIMARY KEY, asset_id INTEGER NOT NULL, user_id TEXT, name TEXT NOT NULL, size INTEGER NOT NULL,
+     note TEXT NOT NULL DEFAULT '', stats TEXT, created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS files_asset ON files (asset_id, created_at)`,
+];
+
 let ready = null;
 
 /** Crée les tables et la liste initiale au tout premier appel. Sans effet ensuite. */
 export function ensureSchema(db) {
-  ready ??= init(db).catch((e) => { ready = null; throw e; });
+  ready ??= init(db).then(() => db.batch(UPGRADES.map((sql) => db.prepare(sql)))).catch((e) => { ready = null; throw e; });
   return ready;
 }
 

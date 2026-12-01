@@ -24,13 +24,15 @@ async function stop() {
 }
 function client() {
   let cookie = '';
-  return async (path, method = 'GET', body, headers = {}) => {
+  const call = async (path, method = 'GET', body, headers = {}) => {
     const res = await fetch(BASE + '/api/' + path, { method, headers: { cookie, ...(method !== 'GET' && { 'content-type': 'application/json' }), ...headers },
       body: method === 'GET' ? undefined : JSON.stringify(body || {}) });
     const set = res.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
     return { status: res.status, data: await res.json().catch(() => null) };
   };
+  call.raw = (path, init = {}) => fetch(BASE + '/api/' + path, { ...init, headers: { cookie, ...init.headers } });
+  return call;
 }
 let n = 0;
 const ok = (label) => console.log(`  ✓ ${++n}. ${label}`);
@@ -145,6 +147,33 @@ try {
   for (let i = 0; i < 8; i++) await hacker('login', 'POST', { pseudo: 'Membre3', password: 'faux' + i });
   assert.equal((await hacker('login', 'POST', { pseudo: 'Membre3', password: 'secret123' })).status, 429);
   ok('blocage temporaire après 8 mots de passe erronés');
+
+  const [, , carl, dan] = people;
+  const send = (c, id, data, name = 'chaise.fbx', headers = {}) => c.raw(`assets/${id}/files?` + new URLSearchParams({ name, note: 'v1',
+    stats: JSON.stringify({ triangles: 12, piege: 'x' }) }), { method: 'POST', body: data, headers: { 'content-type': 'application/octet-stream', ...headers } });
+  const fbx = Buffer.concat([Buffer.from('Kaydara FBX Binary  \0'), Buffer.alloc(3_000_000, 7)]);
+  await carl('assets/30/action', 'POST', { action: 'reserve' });
+  assert.equal((await send(dan, 30, fbx)).status, 403);
+  assert.equal((await send(carl, 30, Buffer.from('pas un fbx'))).status, 400);
+  assert.equal((await send(carl, 30, fbx, 'virus.exe')).status, 400);
+  assert.equal((await send(carl, 30, fbx, 'a.fbx', { origin: 'https://pirate.example' })).status, 403);
+  assert.equal((await send(carl, 30, Buffer.alloc(26 * 1024 * 1024))).status, 413);
+  assert.equal((await send(carl, 30, fbx)).status, 200);
+  const [f] = (await dan('assets/30/files')).data.files;
+  assert.deepEqual([f.name, f.size, f.note, f.stats], ['chaise.fbx', fbx.length, 'v1', { triangles: 12 }]);
+  const dl = await dan.raw('files/' + f.id);
+  assert.ok(Buffer.from(await dl.arrayBuffer()).equals(fbx));
+  assert.match(dl.headers.get('content-disposition'), /attachment/);
+  assert.equal((await client().raw('files/' + f.id)).status, 401);
+  assert.equal((await dan('files/' + f.id, 'DELETE')).status, 403);
+  assert.equal((await admin('state')).data.assets.find((a) => a.id === 30).fileCount, 1);
+  assert.equal((await carl('files/' + f.id, 'DELETE')).status, 200);
+  assert.equal((await dan.raw('files/' + f.id)).status, 404);
+  await send(carl, 30, fbx);
+  const kept = (await carl('assets/30/files')).data.files[0].id;
+  assert.equal((await admin('admin/assets/30', 'DELETE')).status, 200);
+  assert.equal((await admin.raw('files/' + kept)).status, 404);
+  ok('fichiers FBX : dépôt, téléchargement identique, droits, refus, suppression');
 
   const before = (await admin('state')).data;
   await stop(); await start();

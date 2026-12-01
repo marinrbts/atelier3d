@@ -1,4 +1,5 @@
 import { adminView } from './admin.js';
+import { filePanel } from './files.js';
 import { referencePanel } from './refs.js';
 import { api, h, toast, confirmBox, field, form, modal, shrinkImage, ago, fold, fill } from './ui.js';
 
@@ -173,7 +174,7 @@ function progress(list) {
 }
 
 const VERBS = { reserve: 'a réservé', release: 'a libéré', complete: 'a terminé', reopen: 'a repris', create: 'a ajouté',
-  delete: 'a supprimé', admin_release: 'a libéré', admin_status: 'a changé le statut de', import: 'a importé', join: 'a rejoint l’équipe' };
+  delete: 'a supprimé', admin_release: 'a libéré', admin_status: 'a changé le statut de', import: 'a importé', join: 'a rejoint l’équipe', upload: 'a déposé un FBX sur' };
 
 function dashboardView() {
   const el = h('div');
@@ -279,7 +280,7 @@ function assetView(id) {
   const head = h('div');
   const el = h('div', null, h('a', { class: 'link', href: '#/bibliotheque', onclick: (e) => {
     if (previousHash.startsWith('#/bibliotheque') || previousHash === '#/moi') { e.preventDefault(); history.back(); } } }, '← Retour'), head);
-  let panel = null, seenRefs = null;
+  let panel = null, seenRefs = null, files = null, seenFiles = null;
   function update() {
     const a = assetById(id);
     if (!a) { el.replaceChildren(h('p', { class: 'empty' }, 'Cet asset n’existe plus. ', h('a', { href: '#/bibliotheque' }, 'Retour à la bibliothèque'))); return; }
@@ -305,11 +306,20 @@ function assetView(id) {
         h('dl', null,
           h('dt', null, 'Catégorie'), h('dd', null, h('a', { href: '#/bibliotheque?c=' + a.categoryId }, category(a.categoryId)?.name || '')),
           h('dt', null, 'Responsable'), h('dd', { class: 'owner' }, a.ownerId ? [avatar(a.ownerId), userName(a.ownerId), mine && ' (vous)'] : 'Personne'),
+          a.fileCount > 0 && [h('dt', null, 'Fichiers'), h('dd', null, `${a.fileCount} FBX`)],
           a.reservedAt && [h('dt', null, 'Réservé'), h('dd', null, ago(a.reservedAt))],
           a.completedAt && [h('dt', null, 'Terminé'), h('dd', null, ago(a.completedAt))]),
         a.description && h('p', { class: 'description' }, a.description),
         h('div', { class: 'actions' }, actionButtons(a)),
         a.status === 'en_cours' && !mine && h('p', { class: 'muted' }, `${userName(a.ownerId)} travaille dessus. Seule cette personne (ou un administrateur) peut le modifier.`))));
+    if (!files) {
+      files = filePanel({ asset: () => assetById(id), me: () => store.me, userName, refresh });
+      el.append(files.el);
+    }
+    // Rechargé si un fichier change ou si les droits de dépôt changent.
+    const filesKey = `${a.fileCount}:${a.ownerId}:${store.me?.id}`;
+    if (seenFiles !== filesKey) files.reload();
+    seenFiles = filesKey;
     if (!panel) {
       panel = referencePanel({ asset: () => assetById(id), me: () => store.me, userName, refresh });
       el.append(panel.el);

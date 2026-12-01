@@ -7,7 +7,12 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node test/api.test.mjs"
+    "test": "node test/api.test.mjs",
+    "viewer": "esbuild viewer/viewer3d.js --bundle --minify --format=esm --legal-comments=eof --outfile=public/vendor/viewer3d.js"
   },
-  "devDependencies": { "wrangler": "^4.168.0" }
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0",
+    "wrangler": "^4.168.0"
+  }
 }
