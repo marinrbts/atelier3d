@@ -192,6 +192,29 @@ try {
   assert.equal((await dan('assets/31/priority', 'POST', { priority: 0 })).status, 200);
   ok('priorité Must / Should / Could : modifiable par un membre, valeurs contrôlées');
 
+  const bulk = (c, body) => c('admin/assets/bulk', 'POST', body);
+  assert.equal((await bulk(dan, { ids: [40, 41], action: 'priority', value: 2 })).status, 403);
+  assert.equal((await bulk(admin, { ids: [], action: 'priority', value: 2 })).status, 400);
+  assert.equal((await bulk(admin, { ids: [40, 41, 42], action: 'priority', value: 9 })).status, 400);
+  assert.equal((await bulk(admin, { ids: [40, 41, 42], action: 'priority', value: 2 })).status, 200);
+  const prios = (await admin('state')).data.assets.filter((a) => [40, 41, 42, 43].includes(a.id)).map((a) => a.priority);
+  assert.deepEqual(prios, [2, 2, 2, 0]);
+  assert.equal((await bulk(admin, { ids: [40, 41], action: 'category', value: 99999 })).status, 400);
+  const catId = (await admin('state')).data.categories[1].id;
+  assert.equal((await bulk(admin, { ids: [40, 41], action: 'category', value: catId })).status, 200);
+  assert.equal((await admin('state')).data.assets.find((a) => a.id === 41).categoryId, catId);
+  await carl('assets/44/action', 'POST', { action: 'reserve' });
+  assert.equal((await bulk(admin, { ids: [44], action: 'release' })).status, 200);
+  assert.equal((await admin('state')).data.assets.find((a) => a.id === 44).status, 'disponible');
+  await carl('assets/45/action', 'POST', { action: 'reserve' });
+  assert.equal((await send(carl, 45, fbx)).status, 200);
+  const total = (await admin('state')).data.assets.length;
+  assert.equal((await bulk(admin, { ids: [40, 45, 9999], action: 'delete' })).status, 200);
+  const left = (await admin('state')).data.assets;
+  assert.equal(left.length, total - 2);
+  assert.ok(!left.some((a) => a.id === 40 || a.id === 45));
+  ok('actions groupées : priorité, catégorie, libération, suppression (fichiers compris), droits et contrôles');
+
   const before = (await admin('state')).data;
   await stop(); await start();
   const after = (await admin('state')).data;

@@ -38,10 +38,49 @@ function editAsset(a) {
 function assetsTab() {
   const rows = h('tbody');
   const search = h('input', { type: 'search', placeholder: 'Filtrer…', 'aria-label': 'Filtrer les assets', oninput: () => update() });
+  const picked = new Set();
+  let shown = [], last = null;
+  const all = h('input', { type: 'checkbox', 'aria-label': 'Tout sélectionner (liste affichée)', onchange: () => {
+    for (const a of shown) all.checked ? picked.add(a.id) : picked.delete(a.id);
+    update();
+  } });
+
+  async function bulk(action, value, title, text, label) {
+    const ids = [...picked];
+    if (title && !await confirmBox(title, text, label, action === 'delete')) return;
+    const r = await run('assets/bulk', 'POST', { ids, action, value }, null);
+    if (!r) return;
+    if (action === 'delete') picked.clear();
+    toast(`${ids.length} asset(s) modifié(s)`);
+    update();
+  }
+  const prioBtn = (p) => h('button', { class: 'chip prio-btn p' + p, onclick: () => bulk('priority', p) }, PRIORITY[p]);
+  const move = h('select', { 'aria-label': 'Déplacer vers une catégorie', onchange: () => {
+    const c = category(Number(move.value));
+    move.value = '';
+    if (c) bulk('category', c.id, 'Déplacer les assets', `Déplacer ${picked.size} asset(s) vers « ${c.name} » ?`, 'Déplacer');
+  } });
+  const count = h('strong');
+  const toolbar = h('div', { class: 'bulkbar', role: 'region', 'aria-label': 'Actions sur la sélection', hidden: true },
+    count, h('div', { class: 'actions' }, [2, 1, 0].map(prioBtn)), move,
+    h('button', { class: 'btn small', onclick: () => bulk('release', null, 'Libérer les réservations', 'Les assets sélectionnés redeviennent disponibles et perdent leur responsable.', 'Libérer') }, 'Libérer'),
+    h('button', { class: 'btn small danger', onclick: () => bulk('delete', null, 'Supprimer les assets', `${picked.size} asset(s), leurs références et leurs fichiers seront définitivement supprimés.`, 'Supprimer') }, 'Supprimer'),
+    h('button', { class: 'link', onclick: () => { picked.clear(); update(); } }, 'Tout désélectionner'));
+
   function update() {
+    for (const id of picked) if (!store.assets.some((a) => a.id === id)) picked.delete(id);
     const q = fold(search.value);
-    rows.replaceChildren(...store.assets.filter((a) => fold(`${a.name} ${category(a.categoryId)?.name}`).includes(q)).map((a) => h('tr', null,
+    shown = store.assets.filter((a) => fold(`${a.name} ${category(a.categoryId)?.name}`).includes(q));
+    rows.replaceChildren(...shown.map((a, i) => h('tr', { class: picked.has(a.id) ? 'selected' : '' },
+      h('td', { class: 'check' }, h('input', { type: 'checkbox', checked: picked.has(a.id), 'aria-label': 'Sélectionner ' + a.name, onclick: (e) => {
+        // Maj + clic : sélectionne toute la plage depuis le dernier clic.
+        const [from, to] = e.shiftKey && last !== null ? [Math.min(last, i), Math.max(last, i)] : [i, i];
+        for (const x of shown.slice(from, to + 1)) e.target.checked ? picked.add(x.id) : picked.delete(x.id);
+        last = i;
+        update();
+      } })),
       h('td', null, h('a', { href: '#/asset/' + a.id }, a.name), h('small', { class: 'muted' }, category(a.categoryId)?.name || '')),
+      h('td', null, h('span', { class: 'prio inline p' + a.priority }, PRIORITY[a.priority])),
       h('td', null, badge(a.status)), h('td', null, a.ownerId ? userName(a.ownerId) : '—'),
       h('td', { class: 'actions' },
         h('button', { class: 'btn small', onclick: () => editAsset(a) }, 'Modifier'),
@@ -55,11 +94,19 @@ function assetsTab() {
             run('assets/' + a.id, 'DELETE', {}, 'Asset supprimé');
           }
         } }, 'Supprimer')))));
+    const n = shown.filter((a) => picked.has(a.id)).length;
+    all.checked = shown.length > 0 && n === shown.length;
+    all.indeterminate = n > 0 && n < shown.length;
+    toolbar.hidden = picked.size === 0;
+    count.textContent = `${picked.size} sélectionné${picked.size > 1 ? 's' : ''}`;
+    move.replaceChildren(h('option', { value: '' }, 'Déplacer vers…'), ...store.categories.map((c) => h('option', { value: String(c.id) }, c.name)));
   }
   update();
   return { el: h('section', { class: 'panel' }, h('div', { class: 'search-row' }, search,
     h('button', { class: 'btn primary', onclick: () => store.categories.length ? editAsset() : toast('Créez d’abord une catégorie.', 'error') }, '+ Ajouter un asset')),
-  h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Asset', 'Statut', 'Responsable', ''].map((t) => h('th', null, t)))), rows))), update };
+  toolbar,
+  h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', { class: 'check' }, all),
+    ['Asset', 'Priorité', 'Statut', 'Responsable', ''].map((t) => h('th', null, t)))), rows))), update };
 }
 
 function categoriesTab() {

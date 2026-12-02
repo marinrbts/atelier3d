@@ -175,7 +175,7 @@ function progress(list) {
 }
 
 const VERBS = { reserve: 'a réservé', release: 'a libéré', complete: 'a terminé', reopen: 'a repris', create: 'a ajouté',
-  delete: 'a supprimé', admin_release: 'a libéré', admin_status: 'a changé le statut de', import: 'a importé', join: 'a rejoint l’équipe', upload: 'a déposé un FBX sur', upload_texture: 'a déposé une texture sur', priority: 'a changé la priorité de' };
+  delete: 'a supprimé', admin_release: 'a libéré', admin_status: 'a changé le statut de', import: 'a importé', join: 'a rejoint l’équipe', upload: 'a déposé un FBX sur', upload_texture: 'a déposé une texture sur', priority: 'a changé la priorité de', move: 'a déplacé' };
 
 function dashboardView() {
   const el = h('div');

@@ -85,6 +85,10 @@ async function route(req, env, url) {
   if (head === 'admin') {
     if (me.role !== 'admin') fail(403, 'Réservé aux administrateurs.');
     if (method === 'DELETE' && id === 'assets' && sub) await purgeFiles(env, Number(sub));
+    // Suppression groupée : les fichiers stockés sont retirés avant les assets.
+    if (method === 'POST' && id === 'assets' && sub === 'bulk' && body.action === 'delete' && Array.isArray(body.ids)) {
+      for (const assetId of body.ids.slice(0, 500)) if (Number.isInteger(Number(assetId))) await purgeFiles(env, Number(assetId));
+    }
     return adminRoute(db, me, method, parts.slice(1), body);
   }
   return fail(404, 'Route inconnue.');

@@ -52,6 +52,38 @@ async function saveAsset(db, me, id, body) {
 }
 
 /** Import CSV / Excel : crée les catégories manquantes et ignore les doublons (même nom, même catégorie). */
+/** Actions groupées sur une sélection d'assets (500 au plus). */
+async function bulkAssets(db, me, body) {
+  const ids = [...new Set(Array.isArray(body.ids) ? body.ids.map(Number) : [])];
+  if (!ids.length || ids.length > 500 || !ids.every(Number.isInteger)) fail(400, 'Sélection invalide (1 à 500 assets).');
+  const list = JSON.stringify(ids);
+  const inList = 'id IN (SELECT value FROM json_each(?1))';
+  const now = Date.now();
+  const note = (type, label = `${ids.length} asset(s)`) => db.prepare(
+    'INSERT INTO activity (user_id, asset_name, type, created_at) VALUES (?1, ?2, ?3, ?4)').bind(me.id, label, type, now);
+  const found = await db.prepare(`SELECT COUNT(*) AS n FROM assets WHERE ${inList}`).bind(list).first('n');
+  if (!found) fail(404, 'Ces assets n’existent plus.');
+  if (body.action === 'priority') {
+    const p = Number(body.value);
+    if (![0, 1, 2].includes(p)) fail(400, 'Priorité inconnue.');
+    await db.batch([db.prepare(`UPDATE assets SET priority = ?2, updated_at = ?3 WHERE ${inList}`).bind(list, p, now), note('priority'), bump(db)]);
+  } else if (body.action === 'category') {
+    await checkCategory(db, Number(body.value));
+    await db.batch([db.prepare(`UPDATE assets SET category_id = ?2, updated_at = ?3 WHERE ${inList}`).bind(list, Number(body.value), now), note('move'), bump(db)]);
+  } else if (body.action === 'release') {
+    await db.batch([
+      db.prepare(`UPDATE assets SET status = 'disponible', owner_id = NULL, reserved_at = NULL, completed_at = NULL, updated_at = ?2
+        WHERE status <> 'disponible' AND ${inList}`).bind(list, now),
+      note('admin_release'), bump(db)]);
+  } else if (body.action === 'delete') {
+    await db.batch([
+      note('delete'),
+      db.prepare(`DELETE FROM refs WHERE asset_id IN (SELECT value FROM json_each(?1))`).bind(list),
+      db.prepare(`DELETE FROM files WHERE asset_id IN (SELECT value FROM json_each(?1))`).bind(list),
+      db.prepare(`DELETE FROM assets WHERE ${inList}`).bind(list), bump(db)]);
+  } else fail(400, 'Action inconnue.');
+  return json({ ok: true, count: found });
+}
 async function importAssets(db, me, rows) {
   if (!Array.isArray(rows) || !rows.length) fail(400, 'Aucune ligne à importer.');
   if (rows.length > 2000) fail(400, '2 000 lignes maximum par import.');
@@ -160,6 +192,7 @@ async function userRoute(db, me, method, id, body) {
 
 export async function adminRoute(db, me, method, parts, body) {
   const [section, rawId] = parts;
+  if (section === 'assets' && rawId === 'bulk' && method === 'POST') return bulkAssets(db, me, body);
   if (section === 'assets') {
     const id = rawId ? Number(rawId) : null;
     if (method === 'DELETE' && id) {

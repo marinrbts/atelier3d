@@ -122,6 +122,12 @@ details[open] summary { margin-bottom: 14px; }
 .prio.p0 { color: var(--p0); background: var(--p0-bg); border-color: var(--p0); }
 .prio.p1 { color: var(--p1); background: var(--p1-bg); border-color: var(--p1); }
 .prio.p2 { color: var(--p2); background: var(--p2-bg); border-color: var(--p2); }
+.bulkbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--surface); border: 2px solid var(--accent); border-radius: 12px; padding: 10px 14px; margin: 14px 0 0; box-shadow: 0 4px 14px #0002; }
+.bulkbar[hidden] { display: none; }
+.bulkbar select { width: auto; padding: 5px 9px; }
+td.check, th.check { width: 38px; padding-right: 0; }
+td.check input, th.check input { width: 18px; height: 18px; padding: 0; accent-color: var(--accent); cursor: pointer; }
+tr.selected { background: color-mix(in srgb, var(--accent) 9%, transparent); }
 .prio-btn { font-weight: 600; }
 .prio-btn.p0 { color: var(--p0); border-color: var(--p0); }
 .prio-btn.p1 { color: var(--p1); border-color: var(--p1); }
