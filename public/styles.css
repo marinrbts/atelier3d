@@ -112,6 +112,8 @@ details[open] summary { margin-bottom: 14px; }
 .badge.en_cours { background: var(--cours-bg); color: var(--cours); } .badge.termine { background: var(--fini-bg); color: var(--fini); }
 .card > .badge { position: absolute; top: 10px; left: 10px; }
 .prio { position: absolute; top: 10px; right: 10px; font-size: .72rem; font-weight: 700; padding: 3px 9px; border-radius: 30px; background: var(--surface); color: var(--text); border: 1px solid var(--line); }
+.prio.p0 { color: var(--muted); }
+.prio.p1 { color: var(--accent); border-color: var(--accent); }
 .prio.p2 { color: var(--danger); border-color: var(--danger); }
 .prio.inline { position: static; }
 .card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; gap: 4px; }

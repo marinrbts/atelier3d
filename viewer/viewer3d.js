@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { toonMaterial } from './toon.js';
-import { createOutline, createSky } from './effects.js';
+import { createSky } from './effects.js';
 
 const WHITE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
 const MAPS = ['map', 'normalMap', 'specularMap', 'emissiveMap', 'bumpMap', 'alphaMap', 'aoMap', 'displacementMap', 'lightMap', 'envMap', 'roughnessMap', 'metalnessMap'];
@@ -129,23 +129,17 @@ export function mountViewer(container, model) {
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   const sky = createSky(lightDirection);
-  const outline = createOutline(renderer);
   const flat = new THREE.Camera();
-  let lines = true;
   renderer.setAnimationLoop(() => {
     controls.update();
     camera.updateMatrixWorld();
     sky.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
     sky.uniforms.cameraWorld.value.copy(camera.matrixWorld);
-    // Le contour est masqué en wireframe pour laisser lire le maillage.
-    const drawLines = lines && !wire;
-    if (drawLines) outline.capture(scene, camera);
     renderer.autoClear = true;
     renderer.render(sky.scene, flat);
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(scene, camera);
-    if (drawLines) outline.draw();
   });
 
   const meshes = [];
@@ -190,7 +184,6 @@ export function mountViewer(container, model) {
     recenter,
     wireframe(on) { wire = on; applyWire(); },
     toon(on) { toon = on; apply(); },
-    outline(on) { lines = on; },
     async setTextures(list) {
       const turn = ++latest;
       const loaded = await Promise.all(list.map(async (t) => ({ ...t, texture: await load(t) })));
@@ -214,7 +207,6 @@ export function mountViewer(container, model) {
       observer.disconnect();
       controls.dispose();
       sky.dispose();
-      outline.dispose();
       model.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

@@ -98,12 +98,7 @@ export function filePanel(ctx) {
         toon.setAttribute('aria-pressed', String(on));
         view.toon(on);
       } }, 'Shader ToonLit');
-      const lines = h('button', { class: 'chip', 'aria-pressed': 'true', onclick: () => {
-        const on = lines.getAttribute('aria-pressed') !== 'true';
-        lines.setAttribute('aria-pressed', String(on));
-        view.outline(on);
-      } }, 'Contour');
-      bar.replaceChildren(toon, lines, wire, h('button', { class: 'chip', onclick: () => view.recenter() }, 'Recentrer'),
+      bar.replaceChildren(toon, wire, h('button', { class: 'chip', onclick: () => view.recenter() }, 'Recentrer'),
         h('small', { class: 'muted' }, `${file.name} · glisser pour tourner, molette ou pincement pour zoomer`));
     } catch (e) {
       if (mine === run) stage.replaceChildren(h('p', { class: 'stage-msg' }, 'Aperçu impossible : ' + e.message));

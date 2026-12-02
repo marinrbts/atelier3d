@@ -200,12 +200,12 @@ function toolsTab() {
 
   const el = h('div', null,
     h('section', { class: 'panel' }, h('h2', null, 'Importer des assets (CSV ou Excel)'),
-      h('p', { class: 'muted' }, 'Colonnes reconnues : Nom (obligatoire), Catégorie, Description, Priorité (normale, moyenne, haute), Anglais. Les catégories absentes sont créées et les doublons ignorés.'),
-      h('div', { class: 'actions' }, h('button', { class: 'link', onclick: () => download('modele-import.csv', [['Nom', 'Catégorie', 'Description', 'Priorité', 'Anglais'], ['Fontaine publique', 'Architecture et éléments de ruelle', '', 'normale', 'public fountain']]) }, 'Télécharger un modèle')),
+      h('p', { class: 'muted' }, 'Colonnes reconnues : Nom (obligatoire), Catégorie, Description, Priorité (must, should, could), Anglais. Les catégories absentes sont créées et les doublons ignorés.'),
+      h('div', { class: 'actions' }, h('button', { class: 'link', onclick: () => download('modele-import.csv', [['Nom', 'Catégorie', 'Description', 'Priorité', 'Anglais'], ['Fontaine publique', 'Architecture et éléments de ruelle', '', 'could', 'public fountain']]) }, 'Télécharger un modèle')),
       field('Fichier .csv ou .xlsx (première feuille)', file), field('Ou collez des cellules depuis un tableur', paste), preview),
     h('section', { class: 'panel' }, h('h2', null, 'Exporter'), h('button', { class: 'btn', onclick: () => download('assets.csv', [
       ['Nom', 'Catégorie', 'Description', 'Priorité', 'Anglais', 'Statut', 'Responsable'],
-      ...store.assets.map((a) => [a.name, category(a.categoryId)?.name, a.description, ['normale', 'moyenne', 'haute'][a.priority], a.queryEn, STATUS[a.status], a.ownerId ? userName(a.ownerId) : ''])]) }, 'Télécharger la liste (CSV)')),
+      ...store.assets.map((a) => [a.name, category(a.categoryId)?.name, a.description, ['could', 'should', 'must'][a.priority], a.queryEn, STATUS[a.status], a.ownerId ? userName(a.ownerId) : ''])]) }, 'Télécharger la liste (CSV)')),
     h('section', { class: 'panel' }, h('h2', null, 'Illustrations'),
       h('p', { class: 'muted' }, 'Cherche une image libre pour chaque asset qui n’en a pas. Le choix est automatique : remplacez les images inadaptées depuis leur fiche. Gardez cette page ouverte pendant le traitement.'), imgButton, imgStatus,
       h('h2', { style: 'margin-top:22px' }, 'Supprimer des images'),

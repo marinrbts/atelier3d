@@ -64,6 +64,21 @@ export async function setCover(db, me, assetId, body) {
   return json({ ok: true });
 }
 
+/** Priorité Could (0), Should (1), Must (2) : modifiable par tout membre connecté. */
+export async function setPriority(db, me, assetId, body) {
+  const priority = Number(body.priority);
+  if (![0, 1, 2].includes(priority)) fail(400, 'Priorité inconnue.');
+  await findAsset(db, assetId);
+  const now = Date.now();
+  await db.batch([
+    db.prepare('UPDATE assets SET priority = ?2, updated_at = ?3 WHERE id = ?1').bind(assetId, priority, now),
+    db.prepare(`INSERT INTO activity (user_id, asset_id, asset_name, type, created_at)
+      SELECT ?2, id, name, 'priority', ?3 FROM assets WHERE id = ?1`).bind(assetId, me.id, now),
+    bump(db),
+  ]);
+  return json({ ok: true });
+}
+
 const KINDS = ['image', 'modele', 'wireframe', 'texture', 'variation', 'pinterest', 'autre'];
 
 export async function listRefs(db, assetId) {

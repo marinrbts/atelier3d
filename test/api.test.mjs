@@ -185,6 +185,13 @@ try {
   assert.equal((await admin.raw('files/' + kept)).status, 404);
   ok('fichiers FBX : dépôt, téléchargement identique, droits, refus, suppression');
 
+  assert.equal((await client()('assets/31/priority', 'POST', { priority: 2 })).status, 401);
+  assert.equal((await dan('assets/31/priority', 'POST', { priority: 3 })).status, 400);
+  assert.equal((await dan('assets/31/priority', 'POST', { priority: 2 })).status, 200);
+  assert.equal((await admin('state')).data.assets.find((a) => a.id === 31).priority, 2);
+  assert.equal((await dan('assets/31/priority', 'POST', { priority: 0 })).status, 200);
+  ok('priorité Must / Should / Could : modifiable par un membre, valeurs contrôlées');
+
   const before = (await admin('state')).data;
   await stop(); await start();
   const after = (await admin('state')).data;

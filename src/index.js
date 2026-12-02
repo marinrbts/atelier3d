@@ -1,5 +1,5 @@
 import { adminRoute } from './admin.js';
-import { addRef, assetAction, deleteRef, listRefs, setCover } from './assets.js';
+import { addRef, assetAction, deleteRef, listRefs, setCover, setPriority } from './assets.js';
 import { currentUser, login, logout, register, updateProfile } from './auth.js';
 import { ensureSchema } from './db.js';
 import { linkPreview, proxy } from './external.js';
@@ -71,6 +71,7 @@ async function route(req, env, url) {
     const assetId = Number(id);
     if (method === 'POST' && sub === 'action') return assetAction(db, me, assetId, body.action);
     if (method === 'POST' && sub === 'image') return setCover(db, me, assetId, body);
+    if (method === 'POST' && sub === 'priority') return setPriority(db, me, assetId, body);
     if (method === 'GET' && sub === 'files') return listFiles(db, assetId);
     if (upload) return addFile(req, env, me, assetId, url.searchParams);
     if (method === 'GET' && sub === 'refs') return listRefs(db, assetId);

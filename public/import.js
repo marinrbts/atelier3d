@@ -99,7 +99,7 @@ export function toAssets(table) {
   const cols = Object.fromEntries(Object.entries(HEADERS).map(([k, names]) => [k, head.findIndex((h) => names.includes(h))]));
   const hasHeader = cols.name >= 0;
   if (!hasHeader) Object.assign(cols, { name: 0, category: 1, description: 2, priority: 3, queryEn: 4 });
-  const PRIORITY = { haute: 2, high: 2, urgent: 2, 2: 2, moyenne: 1, medium: 1, 1: 1 };
+  const PRIORITY = { must: 2, haute: 2, high: 2, urgent: 2, 2: 2, should: 1, moyenne: 1, medium: 1, importante: 1, 1: 1 };
   return rows.slice(hasHeader ? 1 : 0).map((r) => {
     const get = (k) => String(r[cols[k]] ?? '').trim();
     return { name: get('name'), category: get('category'), description: get('description'),

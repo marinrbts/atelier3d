@@ -4,7 +4,8 @@ import { referencePanel } from './refs.js';
 import { api, h, toast, confirmBox, field, form, modal, shrinkImage, ago, fold, fill } from './ui.js';
 
 export const STATUS = { disponible: 'Disponible', en_cours: 'En cours', termine: 'Terminé' };
-export const PRIORITY = ['Normale', 'Importante', 'Urgente'];
+// 0, 1, 2 en base : les anciennes valeurs (normale, importante, urgente) deviennent Could, Should, Must.
+export const PRIORITY = ['Could', 'Should', 'Must'];
 const ICONS = [['mobilier', '🪑'], ['recuperation', '📦'], ['quotidien', '🍳'], ['electronique', '🎮'], ['eclairage', '💡'],
   ['parking', '🏗️'], ['ruelle', '🏙️'], ['decoration', '🖼️'], ['combat', '🥊'], ['desordre', '🧻'], ['delimitation', '🚧']];
 
@@ -97,7 +98,7 @@ export function card(a) {
   return h('article', { class: `card ${a.status}${mine ? ' mine' : ''}` },
     h('a', { class: 'cover', href: '#/asset/' + a.id, tabindex: -1, 'aria-hidden': 'true' }, cover(a)),
     badge(a.status),
-    a.priority > 0 && h('span', { class: 'prio p' + a.priority }, PRIORITY[a.priority]),
+    h('span', { class: 'prio p' + a.priority }, PRIORITY[a.priority]),
     h('div', { class: 'card-body' },
       h('h3', null, h('a', { href: '#/asset/' + a.id }, a.name)),
       h('p', { class: 'muted' }, category(a.categoryId)?.name || ''),
@@ -174,7 +175,7 @@ function progress(list) {
 }
 
 const VERBS = { reserve: 'a réservé', release: 'a libéré', complete: 'a terminé', reopen: 'a repris', create: 'a ajouté',
-  delete: 'a supprimé', admin_release: 'a libéré', admin_status: 'a changé le statut de', import: 'a importé', join: 'a rejoint l’équipe', upload: 'a déposé un FBX sur', upload_texture: 'a déposé une texture sur' };
+  delete: 'a supprimé', admin_release: 'a libéré', admin_status: 'a changé le statut de', import: 'a importé', join: 'a rejoint l’équipe', upload: 'a déposé un FBX sur', upload_texture: 'a déposé une texture sur', priority: 'a changé la priorité de' };
 
 function dashboardView() {
   const el = h('div');
@@ -301,10 +302,16 @@ function assetView(id) {
             try { await api(`assets/${a.id}/image`, { method: 'POST', body: { image: null, credit: '' } }); await refresh(); } catch (e) { toast(e.message, 'error'); }
           } }, 'Retirer'))),
       h('div', null,
-        h('div', { class: 'chips' }, badge(a.status), a.priority > 0 && h('span', { class: 'prio inline p' + a.priority }, PRIORITY[a.priority])),
+        h('div', { class: 'chips' }, badge(a.status)),
         h('h1', null, a.name),
         h('dl', null,
           h('dt', null, 'Catégorie'), h('dd', null, h('a', { href: '#/bibliotheque?c=' + a.categoryId }, category(a.categoryId)?.name || '')),
+          h('dt', null, 'Priorité'), h('dd', null, store.me
+            ? h('div', { class: 'actions', role: 'group', 'aria-label': 'Priorité' }, [2, 1, 0].map((p) => h('button', { class: 'chip', 'aria-pressed': String(a.priority === p), onclick: async () => {
+              if (a.priority === p) return;
+              try { await api(`assets/${a.id}/priority`, { method: 'POST', body: { priority: p } }); await refresh(); } catch (e) { toast(e.message, 'error'); }
+            } }, PRIORITY[p])))
+            : h('span', { class: 'prio inline p' + a.priority }, PRIORITY[a.priority])),
           h('dt', null, 'Responsable'), h('dd', { class: 'owner' }, a.ownerId ? [avatar(a.ownerId), userName(a.ownerId), mine && ' (vous)'] : 'Personne'),
           a.fileCount > 0 && [h('dt', null, 'Fichiers'), h('dd', null, `${a.fileCount} FBX`)],
           a.reservedAt && [h('dt', null, 'Réservé'), h('dd', null, ago(a.reservedAt))],

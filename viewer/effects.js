@@ -1,4 +1,4 @@
-// Décor de l'aperçu : ciel de fin de journée et contour noir façon dessin.
+// Décor de l'aperçu : ciel de fin de journée.
 import * as THREE from 'three';
 
 const quadVertex = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -30,60 +30,4 @@ export function createSky(sunDirection) {
       float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) / 255.0;
       gl_FragColor = vec4((ray.y > 0.0 ? sky : ground) + dither, 1.0);
     }`, { inverseProjection: { value: new THREE.Matrix4() }, cameraWorld: { value: new THREE.Matrix4() }, sunDirection: { value: sunDirection } });
-}
-
-/**
- * Contour noir sur la silhouette et les arêtes marquées. Le modèle est d'abord rendu à part
- * (normales et profondeur), puis chaque pixel est comparé à ses voisins.
- */
-export function createOutline(renderer) {
-  const target = new THREE.WebGLRenderTarget(1, 1, { depthTexture: new THREE.DepthTexture(1, 1) });
-  const normals = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
-  const pass = fullscreen(`
-    uniform sampler2D normalMap, depthMap;
-    uniform vec2 texel;
-    uniform float near, far, width;
-    varying vec2 vUv;
-    // 1/distance varie linéairement à l'écran sur une face plane : sa courbure révèle les sauts de profondeur.
-    float inverseDepth(vec2 uv) {
-      float d = texture2D(depthMap, uv).x;
-      return (far - d * (far - near)) / (near * far);
-    }
-    void main() {
-      vec4 c = texture2D(normalMap, vUv);
-      float z = inverseDepth(vUv), jump = 0.0, crease = 0.0;
-      for (int i = 0; i < 4; i++) {
-        float angle = float(i) * 0.7853982;
-        vec2 o = vec2(cos(angle), sin(angle)) * texel * width;
-        float a = inverseDepth(vUv + o), b = inverseDepth(vUv - o);
-        jump = max(jump, abs(a + b - 2.0 * z) / max(max(a, b), z));
-        for (int s = 0; s < 2; s++) {
-          vec4 n = texture2D(normalMap, s == 0 ? vUv + o : vUv - o);
-          if (c.a > 0.5 && n.a > 0.5) crease = max(crease, 1.0 - dot(normalize(c.rgb * 2.0 - 1.0), normalize(n.rgb * 2.0 - 1.0)));
-        }
-      }
-      float edge = max(smoothstep(0.006, 0.014, jump), smoothstep(0.22, 0.40, crease));
-      gl_FragColor = vec4(0.0, 0.0, 0.0, edge);
-    }`, { normalMap: { value: target.texture }, depthMap: { value: target.depthTexture }, texel: { value: new THREE.Vector2() },
-    near: { value: 0.1 }, far: { value: 100 }, width: { value: 1 } }, { transparent: true });
-  const flat = new THREE.Camera();
-  const size = new THREE.Vector2();
-  return {
-    /** À appeler avant le rendu visible. */
-    capture(scene, camera) {
-      renderer.getDrawingBufferSize(size);
-      target.setSize(size.x, size.y);
-      pass.uniforms.texel.value.set(1 / size.x, 1 / size.y);
-      pass.uniforms.width.value = 1.1 * renderer.getPixelRatio();
-      pass.uniforms.near.value = camera.near;
-      pass.uniforms.far.value = camera.far;
-      scene.overrideMaterial = normals;
-      renderer.setRenderTarget(target);
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      scene.overrideMaterial = null;
-    },
-    draw() { renderer.render(pass.scene, flat); },
-    dispose() { target.depthTexture.dispose(); target.dispose(); normals.dispose(); pass.dispose(); },
-  };
 }
