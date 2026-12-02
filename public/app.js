@@ -231,17 +231,19 @@ const SORTS = {
   nom: ['Nom (A → Z)', (a, b) => a.name.localeCompare(b.name, 'fr')],
   nomz: ['Nom (Z → A)', (a, b) => b.name.localeCompare(a.name, 'fr')],
   statut: ['Statut', (a, b) => Object.keys(STATUS).indexOf(a.status) - Object.keys(STATUS).indexOf(b.status) || a.name.localeCompare(b.name, 'fr')],
-  priorite: ['Priorité', (a, b) => b.priority - a.priority || a.id - b.id],
+  priorite: ['Priorité (Must en premier)', (a, b) => b.priority - a.priority || catIndex(a) - catIndex(b) || a.id - b.id],
   recent: ['Modifiés récemment', (a, b) => b.updatedAt - a.updatedAt || a.id - b.id],
   participant: ['Participant', (a, b) => (a.ownerId ? userName(a.ownerId) : '￿').localeCompare(b.ownerId ? userName(b.ownerId) : '￿', 'fr') || a.id - b.id],
 };
+// La bibliothèque s'ouvre triée par priorité : Must, puis Should, puis Could.
+const DEFAULT_SORT = 'priorite';
 const catIndex = (a) => store.categories.findIndex((c) => c.id === a.categoryId);
 
 function libraryView(params) {
-  const f = { q: params.get('q') || '', s: params.get('s') || '', c: params.get('c') || '', u: params.get('u') || '', tri: params.get('tri') || 'categorie' };
+  const f = { q: params.get('q') || '', s: params.get('s') || '', c: params.get('c') || '', u: params.get('u') || '', tri: params.get('tri') || DEFAULT_SORT };
   const set = (k, v) => {
     f[k] = v;
-    const qs = new URLSearchParams(Object.entries(f).filter(([key, val]) => val && !(key === 'tri' && val === 'categorie'))).toString();
+    const qs = new URLSearchParams(Object.entries(f).filter(([key, val]) => val && !(key === 'tri' && val === DEFAULT_SORT))).toString();
     history.replaceState(null, '', '#/bibliotheque' + (qs ? '?' + qs : ''));
     update();
   };
@@ -252,7 +254,7 @@ function libraryView(params) {
   const chips = h('div', { class: 'chips' });
   const count = h('p', { class: 'muted', role: 'status' });
   const grid = h('div', { class: 'grid' });
-  const reset = h('button', { class: 'link', onclick: () => { search.value = ''; Object.assign(f, { q: '', s: '', c: '', u: '' }); set('tri', 'categorie'); } }, 'Effacer les filtres');
+  const reset = h('button', { class: 'link', onclick: () => { search.value = ''; Object.assign(f, { q: '', s: '', c: '', u: '' }); set('tri', DEFAULT_SORT); } }, 'Effacer les filtres');
 
   function update() {
     cat.replaceChildren(h('option', { value: '' }, 'Toutes les catégories'), ...store.categories.map((c) => h('option', { value: String(c.id) }, c.name)));
@@ -265,7 +267,7 @@ function libraryView(params) {
     chips.replaceChildren(...[['', 'Tous'], ...Object.entries(STATUS)].map(([k, l]) => h('button', {
       class: 'chip ' + k, 'aria-pressed': String(f.s === k), onclick: () => set('s', k),
     }, l, h('b', null, k ? base.filter((a) => a.status === k).length : base.length))));
-    const list = base.filter((a) => !f.s || a.status === f.s).sort((SORTS[f.tri] || SORTS.categorie)[1]);
+    const list = base.filter((a) => !f.s || a.status === f.s).sort((SORTS[f.tri] || SORTS[DEFAULT_SORT])[1]);
     count.textContent = `${list.length} asset${list.length > 1 ? 's' : ''}`;
     reset.hidden = !(f.q || f.s || f.c || f.u);
     grid.replaceChildren(...list.map(card));
