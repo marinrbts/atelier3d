@@ -102,9 +102,14 @@ details[open] summary { margin-bottom: 14px; }
 .chip[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
 .chip[aria-pressed="true"] b { color: inherit; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 16px; margin-top: 12px; }
-.card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; border-bottom: 4px solid var(--dispo); }
-.card.en_cours { border-bottom-color: var(--cours); } .card.termine { border-bottom-color: var(--fini); }
-.card.mine { outline: 2px solid var(--accent); outline-offset: -1px; }
+.card { position: relative; background: var(--surface); border: 2px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; --st: var(--dispo); box-shadow: inset 0 -4px 0 var(--st); }
+.card.en_cours { --st: var(--cours); } .card.termine { --st: var(--fini); }
+.card.mine { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* Contour de la couleur de la priorité : Must rouge, Should orange, Could vert. */
+.card.p0, .asset-head.p0 { border-color: var(--p0); }
+.card.p1, .asset-head.p1 { border-color: var(--p1); }
+.card.p2, .asset-head.p2 { border-color: var(--p2); }
+.asset-head.p0, .asset-head.p1, .asset-head.p2 { border-width: 2px; border-style: solid; }
 .cover { text-decoration: none; display: block; aspect-ratio: 4 / 3; background: var(--soft); overflow: hidden; }
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cover.large { border-radius: 12px; }

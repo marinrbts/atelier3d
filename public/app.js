@@ -95,7 +95,7 @@ function actionButtons(a, small) {
 
 export function card(a) {
   const mine = store.me && a.ownerId === store.me.id;
-  return h('article', { class: `card ${a.status}${mine ? ' mine' : ''}` },
+  return h('article', { class: `card ${a.status} p${a.priority}${mine ? ' mine' : ''}` },
     h('a', { class: 'cover', href: '#/asset/' + a.id, tabindex: -1, 'aria-hidden': 'true' }, cover(a)),
     badge(a.status),
     h('span', { class: 'prio p' + a.priority }, PRIORITY[a.priority]),
@@ -296,7 +296,7 @@ function assetView(id) {
       } catch (e) { toast(e.message, 'error'); }
     } });
     document.title = a.name + ' · Atelier 3D';
-    head.replaceChildren(h('section', { class: 'panel asset-head' },
+    head.replaceChildren(h('section', { class: 'panel asset-head p' + a.priority },
       h('div', null, h('div', { class: 'cover large' }, cover(a)),
         a.imageCredit && h('small', { class: 'muted' }, a.imageCredit),
         canEdit && h('div', { class: 'actions' }, file, h('button', { class: 'link', onclick: () => file.click() }, 'Importer une image'),
