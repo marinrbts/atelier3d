@@ -309,7 +309,7 @@ function assetView(id) {
         h('dl', null,
           h('dt', null, 'Catégorie'), h('dd', null, h('a', { href: '#/bibliotheque?c=' + a.categoryId }, category(a.categoryId)?.name || '')),
           h('dt', null, 'Priorité'), h('dd', null, store.me
-            ? h('div', { class: 'actions', role: 'group', 'aria-label': 'Priorité' }, [2, 1, 0].map((p) => h('button', { class: 'chip', 'aria-pressed': String(a.priority === p), onclick: async () => {
+            ? h('div', { class: 'actions', role: 'group', 'aria-label': 'Priorité' }, [2, 1, 0].map((p) => h('button', { class: 'chip prio-btn p' + p, 'aria-pressed': String(a.priority === p), onclick: async () => {
               if (a.priority === p) return;
               try { await api(`assets/${a.id}/priority`, { method: 'POST', body: { priority: p } }); await refresh(); } catch (e) { toast(e.message, 'error'); }
             } }, PRIORITY[p])))

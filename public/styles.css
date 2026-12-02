@@ -2,6 +2,7 @@
   --bg: #f4f3f0; --surface: #fff; --text: #1d2027; --muted: #666c78; --line: #e2e0da; --soft: #eceae5;
   --accent: #c2461a; --accent-text: #fff;
   --dispo: #137a4b; --dispo-bg: #dcf3e6; --cours: #8f5800; --cours-bg: #ffecc2; --fini: #4a4fc4; --fini-bg: #e3e4ff; --danger: #b3261e;
+  --p2: #b3261e; --p2-bg: #fde2df; --p1: #b85c00; --p1-bg: #ffe6cc; --p0: #137a4b; --p0-bg: #dcf3e6;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -9,6 +10,7 @@
     --bg: #131519; --surface: #1c1f25; --text: #eceef2; --muted: #9aa1ae; --line: #2d313a; --soft: #262a32;
     --accent: #ff7a45; --accent-text: #1a0d06;
     --dispo: #5ed69b; --dispo-bg: #12372a; --cours: #ffc65c; --cours-bg: #3d2f0d; --fini: #a9adff; --fini-bg: #25275a; --danger: #ff8a80;
+    --p2: #ff8a80; --p2-bg: #4a1a17; --p1: #ffb066; --p1-bg: #4a2a0a; --p0: #5ed69b; --p0-bg: #12372a;
     color-scheme: dark;
   }
 }
@@ -112,9 +114,17 @@ details[open] summary { margin-bottom: 14px; }
 .badge.en_cours { background: var(--cours-bg); color: var(--cours); } .badge.termine { background: var(--fini-bg); color: var(--fini); }
 .card > .badge { position: absolute; top: 10px; left: 10px; }
 .prio { position: absolute; top: 10px; right: 10px; font-size: .72rem; font-weight: 700; padding: 3px 9px; border-radius: 30px; background: var(--surface); color: var(--text); border: 1px solid var(--line); }
-.prio.p0 { color: var(--muted); }
-.prio.p1 { color: var(--accent); border-color: var(--accent); }
-.prio.p2 { color: var(--danger); border-color: var(--danger); }
+.prio.p0 { color: var(--p0); background: var(--p0-bg); border-color: var(--p0); }
+.prio.p1 { color: var(--p1); background: var(--p1-bg); border-color: var(--p1); }
+.prio.p2 { color: var(--p2); background: var(--p2-bg); border-color: var(--p2); }
+.prio-btn { font-weight: 600; }
+.prio-btn.p0 { color: var(--p0); border-color: var(--p0); }
+.prio-btn.p1 { color: var(--p1); border-color: var(--p1); }
+.prio-btn.p2 { color: var(--p2); border-color: var(--p2); }
+.prio-btn.p0[aria-pressed="true"] { background: var(--p0-bg); }
+.prio-btn.p1[aria-pressed="true"] { background: var(--p1-bg); }
+.prio-btn.p2[aria-pressed="true"] { background: var(--p2-bg); }
+.prio-btn[aria-pressed="true"] { box-shadow: inset 0 0 0 1px currentColor; font-weight: 800; }
 .prio.inline { position: static; }
 .card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; gap: 4px; }
 .card-body h3 a { text-decoration: none; }
