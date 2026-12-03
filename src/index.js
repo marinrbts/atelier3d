@@ -3,7 +3,7 @@ import { addRef, assetAction, deleteRef, listRefs, setCover, setPriority } from 
 import { currentUser, login, logout, register, updateProfile } from './auth.js';
 import { ensureSchema } from './db.js';
 import { linkPreview, proxy } from './external.js';
-import { addFile, deleteFile, getFile, listFiles, purgeFiles } from './files.js';
+import { addFile, deleteFile, getFile, listFiles, purgeFiles, setThumb } from './files.js';
 import { fail, HttpError, json } from './util.js';
 
 export default {
@@ -72,6 +72,7 @@ async function route(req, env, url) {
     if (method === 'POST' && sub === 'action') return assetAction(db, me, assetId, body.action);
     if (method === 'POST' && sub === 'image') return setCover(db, me, assetId, body);
     if (method === 'POST' && sub === 'priority') return setPriority(db, me, assetId, body);
+    if (method === 'POST' && sub === 'thumb') return setThumb(db, me, assetId, body);
     if (method === 'GET' && sub === 'files') return listFiles(db, assetId);
     if (upload) return addFile(req, env, me, assetId, url.searchParams);
     if (method === 'GET' && sub === 'refs') return listRefs(db, assetId);
@@ -115,7 +116,9 @@ async function state(db, me, known) {
       ELSE image END AS image, image_credit AS imageCredit, ref_count AS refCount, reserved_at AS reservedAt,
       completed_at AS completedAt, updated_at AS updatedAt,
       (SELECT COUNT(*) FROM files WHERE files.asset_id = assets.id AND files.name LIKE '%.fbx') AS fileCount,
-      (SELECT COUNT(*) FROM files WHERE files.asset_id = assets.id AND files.name LIKE '%.png') AS textureCount FROM assets ORDER BY id`),
+      (SELECT COUNT(*) FROM files WHERE files.asset_id = assets.id AND files.name LIKE '%.png') AS textureCount,
+      (SELECT '/api/img/thumb/' || asset_id || '?v=' || created_at FROM thumbs WHERE thumbs.asset_id = assets.id) AS thumb
+      FROM assets ORDER BY id`),
     db.prepare(`SELECT id, user_id AS userId, asset_id AS assetId, asset_name AS assetName, type,
       created_at AS createdAt FROM activity ORDER BY id DESC LIMIT 60`),
   ]);
@@ -128,6 +131,7 @@ async function state(db, me, known) {
 async function storedImage(db, me, type, id) {
   if (!me && (await visibility(db)).inviteRequired) fail(401, 'Connexion requise.');
   const sql = type === 'asset' ? 'SELECT image AS v FROM assets WHERE id = ?1'
+    : type === 'thumb' ? 'SELECT image AS v FROM thumbs WHERE asset_id = ?1'
     : type === 'avatar' ? 'SELECT avatar AS v FROM users WHERE id = ?1' : null;
   const value = sql && await db.prepare(sql).bind(id || '').first('v');
   const m = /^data:(image\/[a-z]+);base64,(.*)$/.exec(value || '');

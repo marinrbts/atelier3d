@@ -7,8 +7,8 @@ import { createSky } from './effects.js';
 
 const WHITE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
 const MAPS = ['map', 'normalMap', 'specularMap', 'emissiveMap', 'bumpMap', 'alphaMap', 'aoMap', 'displacementMap', 'lightMap', 'envMap', 'roughnessMap', 'metalnessMap'];
-// Vitrine : un tour en 24 s, qui reprend 3 s après la dernière manipulation.
-const SPIN_SPEED = Math.PI * 2 / 24;
+// Vitrine : la caméra fait le tour du modèle en 24 s, qui reprend 3 s après la dernière manipulation.
+const SPIN_SPEED = 60 / 24; // unité d'OrbitControls : 60 = un tour par seconde
 const SPIN_PAUSE = 3000;
 const materialsOf = (o) => [o.material].flat().filter(Boolean);
 
@@ -104,22 +104,15 @@ export function mountViewer(container, model) {
   // Soleil jaune venant de la gauche de la vue de départ.
   const sun = new THREE.DirectionalLight(0xffe2a6, 2.4);
   sun.position.set(-3, 3.5, 2.5);
-  scene.add(sun);
+  scene.add(sun, model.object);
   const lightDirection = sun.position.clone().normalize();
 
   const center = model.box.getCenter(new THREE.Vector3());
   const radius = model.box.getSize(new THREE.Vector3()).length() / 2 || 1;
-  // Plateau tournant centré sur le modèle : la lumière et le ciel restent fixes.
-  const turntable = new THREE.Group();
-  turntable.position.copy(center);
-  const holder = new THREE.Group();
-  holder.position.copy(center).negate();
-  holder.add(model.object);
-  turntable.add(holder);
-  scene.add(turntable);
   const camera = new THREE.PerspectiveCamera(40, 1, radius / 100, radius * 100);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
+  controls.autoRotateSpeed = SPIN_SPEED;
   let spinning = false, held = false, resumeAt = 0, previous = performance.now();
   controls.addEventListener('start', () => { held = true; });
   controls.addEventListener('end', () => { held = false; resumeAt = performance.now() + SPIN_PAUSE; });
@@ -138,7 +131,6 @@ export function mountViewer(container, model) {
     camera.position.set(1, 0.24, 1.2).setLength(distance).add(center);
     controls.target.copy(center);
     controls.update();
-    turntable.rotation.y = 0;
     resumeAt = 0;
   };
   recenter();
@@ -146,13 +138,7 @@ export function mountViewer(container, model) {
   observer.observe(container);
   const sky = createSky(lightDirection);
   const flat = new THREE.Camera();
-  renderer.setAnimationLoop(() => {
-    const now = performance.now();
-    // Écart plafonné : pas de saut au retour sur un onglet resté masqué.
-    const elapsed = Math.min(now - previous, 100) / 1000;
-    previous = now;
-    if (spinning && !held && now >= resumeAt) turntable.rotation.y += SPIN_SPEED * elapsed;
-    controls.update();
+  const draw = () => {
     camera.updateMatrixWorld();
     sky.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
     sky.uniforms.cameraWorld.value.copy(camera.matrixWorld);
@@ -161,6 +147,15 @@ export function mountViewer(container, model) {
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(scene, camera);
+  };
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    // Écart plafonné : pas de saut au retour sur un onglet resté masqué.
+    const elapsed = Math.min(now - previous, 100) / 1000;
+    previous = now;
+    controls.autoRotate = spinning && !held && now >= resumeAt;
+    controls.update(elapsed);
+    draw();
   });
 
   const meshes = [];
@@ -204,6 +199,14 @@ export function mountViewer(container, model) {
   return {
     recenter,
     spin(on) { spinning = on; resumeAt = 0; },
+    /** Photo de la vue actuelle, réduite pour servir de miniature (data:image/jpeg). */
+    capture(width, height) {
+      draw();
+      const out = document.createElement('canvas');
+      Object.assign(out, { width, height });
+      out.getContext('2d').drawImage(renderer.domElement, 0, 0, width, height);
+      return out.toDataURL('image/jpeg', 0.85);
+    },
     wireframe(on) { wire = on; applyWire(); },
     toon(on) { toon = on; apply(); },
     async setTextures(list) {

@@ -1,6 +1,6 @@
 import { canEditAsset, findAsset } from './assets.js';
 import { bump } from './auth.js';
-import { fail, json, randomHex, text } from './util.js';
+import { fail, imageValue, json, randomHex, text } from './util.js';
 
 // Limites de l'offre gratuite Cloudflare KV : 25 Mio par valeur, 1 Go au total.
 const MAX_FILE = 25 * 1024 * 1024;
@@ -58,6 +58,7 @@ export async function addFile(req, env, me, assetId, params) {
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`).bind(id, assetId, me.id, name, data.length, note, type === 'fbx' ? cleanStats(params.get('stats')) : null, Date.now()),
       db.prepare(`INSERT INTO activity (user_id, asset_id, asset_name, type, created_at)
         SELECT ?2, id, name, ?4, ?3 FROM assets WHERE id = ?1`).bind(assetId, me.id, Date.now(), type === 'png' ? 'upload_texture' : 'upload'),
+      dropThumb(db, assetId),
       bump(db),
     ]);
   } catch (e) {
@@ -78,11 +79,12 @@ export async function getFile(env, fileId) {
 }
 
 export async function deleteFile(env, me, fileId) {
-  const f = await env.DB.prepare('SELECT user_id FROM files WHERE id = ?1').bind(fileId).first();
+  const f = await env.DB.prepare('SELECT user_id, asset_id FROM files WHERE id = ?1').bind(fileId).first();
   if (!f) fail(404, 'Fichier introuvable.');
   if (f.user_id !== me.id && me.role !== 'admin') fail(403, 'Vous ne pouvez supprimer que vos propres fichiers.');
   await store(env).delete(fileId);
-  await env.DB.batch([env.DB.prepare('DELETE FROM files WHERE id = ?1').bind(fileId), bump(env.DB)]);
+  await env.DB.batch([env.DB.prepare('DELETE FROM files WHERE id = ?1').bind(fileId),
+    dropThumb(env.DB, f.asset_id), bump(env.DB)]);
   return json({ ok: true });
 }
 
@@ -90,5 +92,25 @@ export async function deleteFile(env, me, fileId) {
 export async function purgeFiles(env, assetId) {
   const { results } = await env.DB.prepare('SELECT id FROM files WHERE asset_id = ?1').bind(assetId).all();
   for (const f of results) await store(env).delete(f.id);
-  await env.DB.prepare('DELETE FROM files WHERE asset_id = ?1').bind(assetId).run();
+  await env.DB.batch([env.DB.prepare('DELETE FROM files WHERE asset_id = ?1').bind(assetId), dropThumb(env.DB, assetId)]);
+}
+
+// Tout changement de fichier rend la miniature périmée : elle sera refaite par un navigateur.
+const dropThumb = (db, assetId) => db.prepare('DELETE FROM thumbs WHERE asset_id = ?1').bind(assetId);
+
+/** `fileId` et `textures` décrivent ce qui a été photographié : une photo déjà dépassée est refusée. */
+export async function setThumb(db, me, assetId, body) {
+  const asset = await findAsset(db, assetId);
+  if (!canEditAsset(me, asset)) fail(403, 'Seuls la personne inscrite ou un administrateur peuvent créer la miniature.');
+  const image = imageValue(body.image, 200_000);
+  if (!image?.startsWith('data:')) fail(400, 'Miniature manquante.');
+  const now = await db.prepare(`SELECT
+    (SELECT id FROM files WHERE asset_id = ?1 AND name LIKE '%.fbx' ORDER BY created_at DESC, rowid DESC LIMIT 1) AS fbx,
+    (SELECT COUNT(*) FROM files WHERE asset_id = ?1 AND name LIKE '%.png') AS textures`).bind(assetId).first();
+  if (!now.fbx || now.fbx !== body.fileId || now.textures !== body.textures) fail(409, 'Les fichiers ont changé.');
+  await db.batch([
+    db.prepare('INSERT OR REPLACE INTO thumbs (asset_id, image, created_at) VALUES (?1, ?2, ?3)').bind(assetId, image, Date.now()),
+    bump(db),
+  ]);
+  return json({ ok: true });
 }

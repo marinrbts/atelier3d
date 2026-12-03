@@ -215,6 +215,21 @@ try {
   assert.ok(!left.some((a) => a.id === 40 || a.id === 45));
   ok('actions groupées : priorité, catégorie, libération, suppression (fichiers compris), droits et contrôles');
 
+  assert.equal((await send(carl, 46, fbx)).status, 403);
+  await carl('assets/46/action', 'POST', { action: 'reserve' });
+  assert.equal((await send(carl, 46, fbx)).status, 200);
+  const fileId = (await carl('assets/46/files')).data.files[0].id;
+  const shot = { image: 'data:image/jpeg;base64,/9j/4AAQ', fileId, textures: 0 };
+  assert.equal((await dan('assets/46/thumb', 'POST', shot)).status, 403);
+  assert.equal((await carl('assets/46/thumb', 'POST', { ...shot, fileId: 'f_ancien' })).status, 409);
+  assert.equal((await carl('assets/46/thumb', 'POST', { ...shot, image: 'https://example.com/a.jpg' })).status, 400);
+  assert.equal((await carl('assets/46/thumb', 'POST', shot)).status, 200);
+  const thumbOf = async () => (await admin('state')).data.assets.find((a) => a.id === 46).thumb;
+  assert.equal((await carl.raw((await thumbOf()).slice(5))).headers.get('content-type'), 'image/jpeg');
+  assert.equal((await carl('files/' + fileId, 'DELETE')).status, 200);
+  assert.equal(await thumbOf(), null);
+  ok('miniature 3D : droits, contrôles, retirée quand les fichiers changent');
+
   const before = (await admin('state')).data;
   await stop(); await start();
   const after = (await admin('state')).data;

@@ -34,6 +34,8 @@ const UPGRADES = [
      id TEXT PRIMARY KEY, asset_id INTEGER NOT NULL, user_id TEXT, name TEXT NOT NULL, size INTEGER NOT NULL,
      note TEXT NOT NULL DEFAULT '', stats TEXT, created_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS files_asset ON files (asset_id, created_at)`,
+  // Miniature 3D d'un asset, photographiée par le navigateur à partir de son dernier FBX.
+  `CREATE TABLE IF NOT EXISTS thumbs (asset_id INTEGER PRIMARY KEY, image TEXT NOT NULL, created_at INTEGER NOT NULL)`,
 ];
 
 let ready = null;

@@ -1,5 +1,6 @@
 import { adminView } from './admin.js';
 import { filePanel } from './files.js';
+import { makeThumbs } from './thumbs.js';
 import { referencePanel } from './refs.js';
 import { api, h, toast, confirmBox, field, form, modal, shrinkImage, ago, fold, fill } from './ui.js';
 
@@ -32,7 +33,11 @@ function cover(a) {
   const key = fold(category(a.categoryId)?.name || '');
   const icon = ICONS.find(([k]) => key.includes(k))?.[1] || '🧊';
   const placeholder = () => h('div', { class: 'placeholder', style: `--hue:${(a.categoryId * 47) % 360}`, 'aria-hidden': 'true' }, icon);
-  return a.image ? h('img', { src: a.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
+  // Objet terminé : le rendu de son FBX remplace l'emoji ou l'image trouvée sur internet.
+  // Une image importée depuis un appareil reste prioritaire.
+  const render = a.status === 'termine' && !a.image?.startsWith('/api/') ? a.thumb : null;
+  const src = render || a.image;
+  return src ? h('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
     onerror: (e) => e.target.replaceWith(placeholder()) }) : placeholder();
 }
 
@@ -50,6 +55,7 @@ export function sync() {
         renderTop();
         if (!view || who !== store.me?.id) route(); else view.update();
       }
+      makeThumbs(store, refresh);
     } catch (e) {
       offline = true;
       document.body.classList.add('offline');
@@ -298,7 +304,7 @@ function assetView(id) {
     document.title = a.name + ' · Atelier 3D';
     head.replaceChildren(h('section', { class: 'panel asset-head p' + a.priority },
       h('div', null, h('div', { class: 'cover large' }, cover(a)),
-        a.imageCredit && h('small', { class: 'muted' }, a.imageCredit),
+        a.imageCredit && !(a.status === 'termine' && a.thumb && !a.image?.startsWith('/api/')) && h('small', { class: 'muted' }, a.imageCredit),
         canEdit && h('div', { class: 'actions' }, file, h('button', { class: 'link', onclick: () => file.click() }, 'Importer une image'),
           a.image && h('button', { class: 'link', onclick: async () => {
             try { await api(`assets/${a.id}/image`, { method: 'POST', body: { image: null, credit: '' } }); await refresh(); } catch (e) { toast(e.message, 'error'); }

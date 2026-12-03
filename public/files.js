@@ -40,6 +40,8 @@ export function textureRole(name) {
   return { role: 'map', label: 'Couleur (par défaut)' };
 }
 
+export const textureList = (textures) => textures.map((t) => ({ id: t.id, name: t.name, url: '/api/files/' + t.id, role: textureRole(t.name).role }));
+
 function details(s) {
   if (!s) return h('p', { class: 'muted' }, 'Infos 3D non disponibles pour ce fichier.');
   const row = (label, value) => value !== undefined && [h('dt', null, label), h('dd', null, value)];
@@ -73,7 +75,7 @@ export function filePanel(ctx) {
     if (!view) return;
     const target = view;
     try {
-      const { failed, noUv } = await target.setTextures(textures.map((t) => ({ id: t.id, name: t.name, url: '/api/files/' + t.id, role: textureRole(t.name).role })));
+      const { failed, noUv } = await target.setTextures(textureList(textures));
       if (target !== view) return;
       textureStatus.textContent = noUv ? 'Ce modèle n’a pas d’UV : les textures ne peuvent pas s’afficher correctement.'
         : failed.length ? `Texture illisible pour le moment : ${failed.join(', ')}` : '';
