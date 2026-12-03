@@ -29,6 +29,7 @@ export function avatar(userId, size = '') {
 }
 export const badge = (status) => h('span', { class: 'badge ' + status }, STATUS[status]);
 
+const shown = new Set();
 function cover(a) {
   const key = fold(category(a.categoryId)?.name || '');
   const icon = ICONS.find(([k]) => key.includes(k))?.[1] || '🧊';
@@ -37,8 +38,11 @@ function cover(a) {
   // Une image importée depuis un appareil reste prioritaire.
   const render = a.status === 'termine' && !a.image?.startsWith('/api/') ? a.thumb : null;
   const src = render || a.image;
-  return src ? h('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
-    onerror: (e) => e.target.replaceWith(placeholder()) }) : placeholder();
+  if (!src) return placeholder();
+  // Fondu à la première apparition seulement : la liste est redessinée à chaque synchronisation.
+  return h('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', class: shown.has(src) ? null : 'fade',
+    onload: (e) => { shown.add(src); e.target.classList.add('loaded'); },
+    onerror: (e) => e.target.replaceWith(placeholder()) });
 }
 
 // ---------- Synchronisation ----------
@@ -92,7 +96,13 @@ export async function assetAction(a, action) {
 
 function actionButtons(a, small) {
   const cls = 'btn ' + (small ? 'small ' : '');
-  const b = (label, action, extra = '') => h('button', { class: cls + extra, onclick: () => assetAction(a, action) }, label);
+  const b = (label, action, extra = '') => h('button', { class: cls + extra, onclick: async (e) => {
+    // Le bouton reste occupé pendant l'envoi : pas de double clic.
+    const button = e.currentTarget;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    try { await assetAction(a, action); } finally { button.disabled = false; button.removeAttribute('aria-busy'); }
+  } }, label);
   if (a.status === 'disponible') return [b('Réserver', 'reserve', 'primary')];
   if (!store.me || a.ownerId !== store.me.id) return [];
   if (a.status === 'en_cours') return [b('Terminé ✓', 'complete', 'success'), b(small ? 'Libérer' : 'Annuler ma réservation', 'release')];
@@ -253,7 +263,7 @@ function libraryView(params) {
     history.replaceState(null, '', '#/bibliotheque' + (qs ? '?' + qs : ''));
     update();
   };
-  const search = h('input', { type: 'search', placeholder: 'Rechercher un asset…', value: f.q, 'aria-label': 'Rechercher un asset', oninput: (e) => set('q', e.target.value) });
+  const search = h('input', { type: 'search', placeholder: 'Rechercher un asset…  ( / )', value: f.q, 'aria-label': 'Rechercher un asset', oninput: (e) => set('q', e.target.value) });
   const select = (key, label) => h('select', { 'aria-label': label, onchange: (e) => set(key, e.target.value) });
   const cat = select('c', 'Catégorie'), who = select('u', 'Participant'), sort = select('tri', 'Tri');
   sort.append(...Object.entries(SORTS).map(([k, [l]]) => h('option', { value: k }, l)));
@@ -380,7 +390,10 @@ function mySpaceView() {
 
 // ---------- Navigation ----------
 let previousHash = '', currentHash = '';
-function route() {
+// Position de lecture de chaque liste, retrouvée au retour d'une fiche.
+const positions = new Map();
+history.scrollRestoration = 'manual';
+function route(event) {
   if (!store.loaded) return;
   document.querySelectorAll('dialog').forEach((d) => d.close());
   previousHash = currentHash; currentHash = location.hash;
@@ -395,8 +408,20 @@ function route() {
   else if (page === 'admin' && store.me?.role === 'admin') view = adminView();
   else if (page === 'moi' || page === 'admin') view = { el: h('p', { class: 'empty' }, 'Connectez-vous avec un profil autorisé pour voir cette page. ', h('button', { class: 'btn primary', onclick: authModal }, 'Se connecter')), update() {} };
   else view = dashboardView();
+  const from = event?.oldURL ? new URL(event.oldURL).hash : null;
+  if (from !== null) positions.set(from, scrollY);
+  view.el.classList.add('enter');
   main.replaceChildren(view.el);
-  scrollTo(0, 0);
+  scrollTo(0, from?.startsWith('#/asset/') && page !== 'asset' ? positions.get(location.hash) || 0 : 0);
 }
 addEventListener('hashchange', route);
+// Raccourcis de la recherche : « / » pour y aller, Échap pour la vider.
+addEventListener('keydown', (e) => {
+  const search = main.querySelector('.toolbar input[type="search"]');
+  if (!search || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); search.focus(); }
+  else if (e.key === 'Escape' && document.activeElement === search && search.value) {
+    e.preventDefault(); search.value = ''; search.dispatchEvent(new Event('input'));
+  }
+});
 sync();

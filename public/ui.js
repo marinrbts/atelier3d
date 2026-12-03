@@ -13,9 +13,9 @@ export function h(tag, props, ...children) {
 }
 
 export function toast(message, type = 'ok') {
-  const t = h('div', { class: 'toast ' + type }, message);
+  const t = h('div', { class: 'toast ' + type, role: type === 'error' ? 'alert' : null }, message);
   document.getElementById('toasts').append(t);
-  setTimeout(() => t.remove(), type === 'error' ? 6000 : 3000);
+  setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 250); }, type === 'error' ? 6000 : 3000);
 }
 
 export async function api(path, { method = 'GET', body } = {}) {

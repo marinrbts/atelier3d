@@ -89,7 +89,7 @@ export function filePanel(ctx) {
     const mine = run;
     current = file.id;
     stage.hidden = false;
-    stage.replaceChildren(h('p', { class: 'stage-msg' }, 'Chargement de l’aperçu…'));
+    stage.replaceChildren(h('p', { class: 'stage-msg loading' }, 'Chargement de l’aperçu…'));
     render();
     try {
       const res = await fetch('/api/files/' + file.id);
