@@ -20,6 +20,16 @@ const ROLES = [
   ['map', 'Couleur', ['basecolor', 'albedo', 'diffuse', 'color', 'colour', 'col', 'diff', 'base', 'bc'], 'd'],
 ];
 
+// Rotation automatique de l'aperçu : choix mémorisé dans ce navigateur. Sans choix, elle est active,
+// sauf si le système demande de réduire les animations.
+function spinWanted() {
+  try { const saved = localStorage.getItem('atelier-spin'); if (saved) return saved === 'on'; } catch { /* stockage indisponible */ }
+  return !matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function saveSpin(on) {
+  try { localStorage.setItem('atelier-spin', on ? 'on' : 'off'); } catch { /* stockage indisponible */ }
+}
+
 export function textureRole(name) {
   const words = name.replace(/\.png$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   // « BaseColor » est séparé en deux mots par la majuscule : reconnu par « color ».
@@ -88,6 +98,13 @@ export function filePanel(ctx) {
       stage.replaceChildren();
       view = mountViewer(stage, model);
       paint();
+      view.spin(spinWanted());
+      const spin = h('button', { class: 'chip', 'aria-pressed': String(spinWanted()), onclick: () => {
+        const on = spin.getAttribute('aria-pressed') !== 'true';
+        spin.setAttribute('aria-pressed', String(on));
+        saveSpin(on);
+        view.spin(on);
+      } }, 'Rotation auto');
       const wire = h('button', { class: 'chip', 'aria-pressed': 'false', onclick: () => {
         const on = wire.getAttribute('aria-pressed') !== 'true';
         wire.setAttribute('aria-pressed', String(on));
@@ -98,7 +115,7 @@ export function filePanel(ctx) {
         toon.setAttribute('aria-pressed', String(on));
         view.toon(on);
       } }, 'Shader ToonLit');
-      bar.replaceChildren(toon, wire, h('button', { class: 'chip', onclick: () => view.recenter() }, 'Recentrer'),
+      bar.replaceChildren(spin, toon, wire, h('button', { class: 'chip', onclick: () => view.recenter() }, 'Recentrer'),
         h('small', { class: 'muted' }, `${file.name} · glisser pour tourner, molette ou pincement pour zoomer`));
     } catch (e) {
       if (mine === run) stage.replaceChildren(h('p', { class: 'stage-msg' }, 'Aperçu impossible : ' + e.message));

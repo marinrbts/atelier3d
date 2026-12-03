@@ -7,6 +7,9 @@ import { createSky } from './effects.js';
 
 const WHITE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
 const MAPS = ['map', 'normalMap', 'specularMap', 'emissiveMap', 'bumpMap', 'alphaMap', 'aoMap', 'displacementMap', 'lightMap', 'envMap', 'roughnessMap', 'metalnessMap'];
+// Vitrine : un tour en 24 s, qui reprend 3 s après la dernière manipulation.
+const SPIN_SPEED = Math.PI * 2 / 24;
+const SPIN_PAUSE = 3000;
 const materialsOf = (o) => [o.material].flat().filter(Boolean);
 
 function release(object) {
@@ -101,14 +104,25 @@ export function mountViewer(container, model) {
   // Soleil jaune venant de la gauche de la vue de départ.
   const sun = new THREE.DirectionalLight(0xffe2a6, 2.4);
   sun.position.set(-3, 3.5, 2.5);
-  scene.add(sun, model.object);
+  scene.add(sun);
   const lightDirection = sun.position.clone().normalize();
 
   const center = model.box.getCenter(new THREE.Vector3());
   const radius = model.box.getSize(new THREE.Vector3()).length() / 2 || 1;
+  // Plateau tournant centré sur le modèle : la lumière et le ciel restent fixes.
+  const turntable = new THREE.Group();
+  turntable.position.copy(center);
+  const holder = new THREE.Group();
+  holder.position.copy(center).negate();
+  holder.add(model.object);
+  turntable.add(holder);
+  scene.add(turntable);
   const camera = new THREE.PerspectiveCamera(40, 1, radius / 100, radius * 100);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
+  let spinning = false, held = false, resumeAt = 0, previous = performance.now();
+  controls.addEventListener('start', () => { held = true; });
+  controls.addEventListener('end', () => { held = false; resumeAt = performance.now() + SPIN_PAUSE; });
   const resize = () => {
     const { clientWidth: w, clientHeight: ht } = container;
     if (!w || !ht) return;
@@ -124,6 +138,8 @@ export function mountViewer(container, model) {
     camera.position.set(1, 0.24, 1.2).setLength(distance).add(center);
     controls.target.copy(center);
     controls.update();
+    turntable.rotation.y = 0;
+    resumeAt = 0;
   };
   recenter();
   const observer = new ResizeObserver(resize);
@@ -131,6 +147,11 @@ export function mountViewer(container, model) {
   const sky = createSky(lightDirection);
   const flat = new THREE.Camera();
   renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    // Écart plafonné : pas de saut au retour sur un onglet resté masqué.
+    const elapsed = Math.min(now - previous, 100) / 1000;
+    previous = now;
+    if (spinning && !held && now >= resumeAt) turntable.rotation.y += SPIN_SPEED * elapsed;
     controls.update();
     camera.updateMatrixWorld();
     sky.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
@@ -182,6 +203,7 @@ export function mountViewer(container, model) {
 
   return {
     recenter,
+    spin(on) { spinning = on; resumeAt = 0; },
     wireframe(on) { wire = on; applyWire(); },
     toon(on) { toon = on; apply(); },
     async setTextures(list) {
